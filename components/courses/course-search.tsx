@@ -68,7 +68,7 @@ export function CourseSearch() {
           </Space>
         </Card>
       )}
-      {searched && message && <Alert style={{ marginTop: 16 }} type="warning" showIcon message={message} />}
+      {searched && message && <Alert style={{ marginTop: 16 }} type="warning" showIcon title={message} />}
     </div>
   );
 }

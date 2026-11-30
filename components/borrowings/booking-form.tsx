@@ -99,8 +99,8 @@ export function BookingForm({ rooms, initial }: BookingFormProps) {
 
   return (
     <form className="booking-form" onSubmit={handleSubmit}>
-      {error && <Alert type="error" showIcon message={error} className="booking-form-alert" />}
-      {success && <Alert type="success" showIcon message={success} className="booking-form-alert" />}
+      {error && <Alert type="error" showIcon title={error} className="booking-form-alert" />}
+      {success && <Alert type="success" showIcon title={success} className="booking-form-alert" />}
       <label htmlFor="roomId">ห้อง <span>*</span></label>
       <select
         id="roomId"

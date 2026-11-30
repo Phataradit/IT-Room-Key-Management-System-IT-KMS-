@@ -59,6 +59,7 @@ type PageExtraction = {
   page: number;
   width: number;
   height: number;
+  markdown?: string;
   textSource: "PDF_TEXT" | "OCR";
   gridDetected: boolean;
   grid: { x: number[]; y: number[] } | null;
@@ -532,8 +533,8 @@ export function RoomScheduleImport({
             <Alert
               type="info"
               showIcon
-              message="ระบบอ่าน PDF ทุกหน้าบนเซิร์ฟเวอร์ของระบบด้วย OCR ภาษาไทยและอังกฤษที่ติดตั้งไว้ในเครื่อง"
-              description="ไฟล์ต้นฉบับไม่ถูกบันทึกลงฐานข้อมูลหรือส่งไปบริการ OCR ภายนอก ข้อมูลที่อ่านได้จะยังไม่ถูกบันทึกจนกว่าจะตรวจและยืนยัน"
+              title="ระบบอ่าน PDF ทุกหน้าด้วย OpenThai 2.0 OCR Markdown ที่ทำงานในเครื่อง"
+              description="ต้องเปิดตัวอ่าน OpenThai ในเครื่องก่อนนำเข้า ไฟล์ต้นฉบับไม่ถูกส่งไปบริการ OCR ภายนอก และข้อมูลที่อ่านได้จะยังไม่ถูกบันทึกจนกว่าจะตรวจและยืนยัน"
             />
             <Upload.Dragger
               accept="application/pdf,.pdf"
@@ -602,14 +603,14 @@ export function RoomScheduleImport({
               <Alert
                 type="warning"
                 showIcon
-                message={`หน้าที่ต้องตรวจสอบ: ${[...preview.failedPages, ...preview.pageWarnings.map((warning) => warning.page)].filter((page, index, list) => list.indexOf(page) === index).join(", ") || "ไม่มี"}`}
+                title={`หน้าที่ต้องตรวจสอบ: ${[...preview.failedPages, ...preview.pageWarnings.map((warning) => warning.page)].filter((page, index, list) => list.indexOf(page) === index).join(", ") || "ไม่มี"}`}
                 description={preview.pageWarnings.map((warning) => `หน้า ${warning.page}: ${warning.message}`).join(" · ") || "บางหน้าอ่านไม่สำเร็จ"}
               />
             )}
             <Alert
               type="warning"
               showIcon
-              message="ผล OCR เป็นข้อมูลร่าง ไม่ใช่การยืนยันความถูกต้อง"
+              title="ผล OCR เป็นข้อมูลร่าง ไม่ใช่การยืนยันความถูกต้อง"
               description="ตรวจสอบห้อง วัน เวลา และรายละเอียดจาก PDF ต้นฉบับทุกครั้ง รายการที่อ่านข้อมูลหลักไม่ครบจะยังเลือกนำเข้าไม่ได้"
             />
             <Table<ImportRow>
@@ -710,7 +711,7 @@ export function RoomScheduleImport({
             <Alert
               type={summary.failed ? "warning" : "success"}
               showIcon
-              message={summary.failed ? "นำเข้าเสร็จแล้ว แต่มีบางรายการไม่สำเร็จ" : "ดำเนินการนำเข้าเสร็จแล้ว"}
+              title={summary.failed ? "นำเข้าเสร็จแล้ว แต่มีบางรายการไม่สำเร็จ" : "ดำเนินการนำเข้าเสร็จแล้ว"}
             />
             <div className="schedule-import-statistics">
               <Card><Statistic title="นำเข้าสำเร็จ" value={summary.imported} /></Card>
@@ -745,7 +746,7 @@ export function RoomScheduleImport({
         title={editingRow ? `ตรวจสอบรายการ · หน้า ${editingRow.sourcePage}` : "ตรวจสอบรายการ"}
         open={Boolean(editingRow)}
         onClose={() => setEditingRow(null)}
-        width={520}
+        size={520}
         extra={<Button type="primary" onClick={() => void saveEditedRow()}>บันทึกการแก้</Button>}
         destroyOnHidden
       >
@@ -754,7 +755,7 @@ export function RoomScheduleImport({
             <Alert
               type="info"
               showIcon
-              message="ข้อความต้นฉบับจากช่องตาราง"
+              title="ข้อความต้นฉบับจากช่องตาราง"
               description={editingRow.sourceCellText || "ไม่มีข้อความที่ OCR อ่านได้"}
             />
             <Typography.Paragraph>
@@ -795,7 +796,7 @@ export function RoomScheduleImport({
                 <Alert
                   type="warning"
                   showIcon
-                  message="ข้อความ OCR ของชื่อครูยังไม่ใช่ข้อมูลที่ยืนยันแล้ว"
+                  title="ข้อความ OCR ของชื่อครูยังไม่ใช่ข้อมูลที่ยืนยันแล้ว"
                   description={editingRow.teacherNameCandidate}
                   style={{ marginBottom: 16 }}
                 />

@@ -226,7 +226,7 @@ export function NotificationCenter({ isAdmin }: { isAdmin: boolean }) {
       </div>
 
       {isAdmin && (
-        <Card title="ตั้งค่าการแจ้งเตือนเวลาใช้ห้อง" className="notification-settings-card" bordered={false}>
+        <Card title="ตั้งค่าการแจ้งเตือนเวลาใช้ห้อง" className="notification-settings-card" variant="borderless">
           {settings ? (
             <div className="notification-settings-form">
               <label>
@@ -256,7 +256,7 @@ export function NotificationCenter({ isAdmin }: { isAdmin: boolean }) {
         </Card>
       )}
 
-      <Card bordered={false} className="notification-list-card">
+      <Card variant="borderless" className="notification-list-card">
         <div className="notification-filters">
           <Space wrap>
             <Select
@@ -282,7 +282,7 @@ export function NotificationCenter({ isAdmin }: { isAdmin: boolean }) {
             />
           </Space>
         </div>
-        {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>ลองอีกครั้ง</Button>} />}
+        {error && <Alert type="error" showIcon title={error} action={<Button size="small" onClick={() => void load()}>ลองอีกครั้ง</Button>} />}
         <Table<NotificationItem>
           rowKey="id"
           columns={columns}

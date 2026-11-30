@@ -117,7 +117,7 @@ export function DashboardShell({ children, userName, roleLabel, userRole, active
         <Drawer
           title="เมนู IT-KMS"
           placement="left"
-          width="min(88vw, 360px)"
+          size="min(88vw, 360px)"
           open={mobileMenuOpen}
           onClose={() => setMobileMenuOpen(false)}
           className="mobile-menu-drawer"

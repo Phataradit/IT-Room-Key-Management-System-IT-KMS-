@@ -351,7 +351,7 @@ export function BorrowingsTable({ actorId, role, rooms }: BorrowingsTableProps) 
         <label className="date-filter">ถึง<input aria-label="วันที่สิ้นสุดกรอง" type="date" value={dateTo} onChange={(event) => { setPage(1); setDateTo(event.target.value); }} /></label>
         <Button type="primary" icon={<PlusOutlined />} href="/borrowings/new">สร้างรายการ</Button>
       </div>
-      {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void loadRows()}>ลองอีกครั้ง</Button>} className="borrowings-error" />}
+      {error && <Alert type="error" showIcon title={error} action={<Button size="small" onClick={() => void loadRows()}>ลองอีกครั้ง</Button>} className="borrowings-error" />}
       <Table<BorrowingRow>
         rowKey="id"
         columns={columns}

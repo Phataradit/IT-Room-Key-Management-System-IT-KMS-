@@ -490,7 +490,7 @@ export function RoomTimetableView({
         </Space>
       </div>
 
-      <Card className="room-timetable-filters" bordered={false}>
+      <Card className="room-timetable-filters" variant="borderless">
         <div className="timetable-filter-grid">
           <Select
             aria-label="เลือกห้อง"
@@ -563,7 +563,7 @@ export function RoomTimetableView({
         </div>
       </Card>
 
-      {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void loadData()}>ลองอีกครั้ง</Button>} />}
+      {error && <Alert type="error" showIcon title={error} action={<Button size="small" onClick={() => void loadData()}>ลองอีกครั้ง</Button>} />}
       {!error && view === "WEEK" && (
         <div className="timetable-week-scroll">
           <div className="timetable-calendar" role="table" aria-label="ตารางใช้ห้องรายสัปดาห์">
@@ -624,7 +624,7 @@ export function RoomTimetableView({
         </div>
       )}
       {!error && view === "LIST" && (
-        <Card bordered={false} className="room-timetable-list-card">
+        <Card variant="borderless" className="room-timetable-list-card">
           <Table<TimetableEntry>
             rowKey="id"
             loading={loading}
@@ -636,7 +636,7 @@ export function RoomTimetableView({
           />
         </Card>
       )}
-      {loading && !data && <Card loading bordered={false} />}
+      {loading && !data && <Card loading variant="borderless" />}
 
       <Modal
         title={editingId ? "แก้ไขตารางประจำห้อง" : "เพิ่มตารางประจำห้อง"}
@@ -653,7 +653,7 @@ export function RoomTimetableView({
           className="schedule-form-help"
           type="info"
           showIcon
-          message="ระบบจะตรวจสอบเวลาซ้ำทั้งกับตารางประจำและรายการจองที่มีผลในช่วงวันที่กำหนด"
+          title="ระบบจะตรวจสอบเวลาซ้ำทั้งกับตารางประจำและรายการจองที่มีผลในช่วงวันที่กำหนด"
         />
         {editingId && (
           <div className="schedule-delete-action">

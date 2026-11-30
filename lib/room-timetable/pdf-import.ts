@@ -7,6 +7,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createWorker, PSM, type Worker } from "tesseract.js";
 import { DayOfWeek } from "@prisma/client";
 import { parseCourseCatalogRow } from "./course-catalog.mjs";
+import { teacherFromOpenThaiMarkdown } from "./openthai-markdown.mjs";
 
 const maximumUploadBytes = Number(process.env.NEXT_PUBLIC_ROOM_SCHEDULE_IMPORT_MAX_BYTES ?? 25 * 1024 * 1024);
 const maximumPages = Number(process.env.NEXT_PUBLIC_ROOM_SCHEDULE_IMPORT_MAX_PAGES ?? 100);
@@ -75,6 +76,8 @@ type PageExtraction = {
   page: number;
   width: number;
   height: number;
+  markdown: string;
+  openThaiTextLineCount: number;
   textSource: "PDF_TEXT" | "OCR";
   gridDetected: boolean;
   grid: { x: number[]; y: number[] } | null;
@@ -289,6 +292,29 @@ function ocrWordsToWords(workerData: Awaited<ReturnType<Worker["recognize"]>>["d
       ),
     ),
   ) ?? [];
+}
+
+function openThaiTextWords(lines: unknown): PdfWord[] {
+  if (!Array.isArray(lines)) return [];
+  return lines.flatMap((line: any) => {
+    if (!line || typeof line.text !== "string" || !Array.isArray(line.box)) return [];
+    const points = line.box.filter((point: unknown) => Array.isArray(point) && point.length >= 2);
+    if (!points.length) return [];
+    const xs = points.map((point: number[]) => Number(point[0]));
+    const ys = points.map((point: number[]) => Number(point[1]));
+    const bounds = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    const tokens = Array.isArray(line.words) ? line.words : [];
+    const positioned = tokens.flatMap((word: any) => {
+      if (typeof word.text !== "string" || !Array.isArray(word.box) || !word.box.length) return [];
+      const wordPoints = word.box.filter((point: unknown) => Array.isArray(point) && point.length >= 2);
+      const wx = wordPoints.map((point: number[]) => Number(point[0]));
+      const wy = wordPoints.map((point: number[]) => Number(point[1]));
+      return [{ text: word.text, confidence: typeof word.confidence === "number" ? word.confidence * 100 : null,
+        x0: Math.min(...wx), y0: Math.min(...wy), x1: Math.max(...wx), y1: Math.max(...wy), source: "OCR" as const }];
+    });
+    return positioned.length ? positioned : [{ text: line.text, confidence: typeof line.confidence === "number" ? line.confidence * 100 : null,
+      ...bounds, source: "OCR" as const }];
+  });
 }
 
 async function recognizeCropWords(
@@ -600,6 +626,8 @@ function makePageCells(
   roomSource: RoomSchedulePdfPreviewRow["roomSource"],
   page: number,
   catalogWords: PdfWord[] = words,
+  markdown = "",
+  teacherOcrWords: PdfWord[] = [],
 ): { cells: RoomSchedulePdfCell[]; rows: RoomSchedulePdfPreviewRow[]; courseCatalog: CourseCatalogEntry[] } {
   const cells: RoomSchedulePdfCell[] = [];
   const rows: RoomSchedulePdfPreviewRow[] = [];
@@ -683,6 +711,24 @@ function makePageCells(
       const teacherLine = sourceLines.slice(groupLineIndex + 1)
         .map((line) => line.trim())
         .find((line) => /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
+      const ocrCellWords = teacherOcrWords.filter((word) => {
+        const centerX = (word.x0 + word.x1) / 2;
+        const centerY = (word.y0 + word.y1) / 2;
+        return centerX >= left.x && centerX <= right.x && centerY >= top + 2 && centerY <= bottom - 2;
+      });
+      const ocrLines = groupWordsIntoLines(ocrCellWords, grid.height);
+      const ocrGroupCode = ocrLines
+        .filter((line) => !/\d{5}-\d{4}/.test(normalizeDigits(line)))
+        .map((line) => normalizeDigits(line).replace(/\s+/g, "").match(/(?:[\u0E01-\u0E59A-Za-z]{1,8}\.?|\.?)\d{1,3}/u)?.[0] ?? null)
+        .find(Boolean) ?? null;
+      const ocrGroupLineIndex = ocrGroupCode
+        ? ocrLines.findIndex((line) => normalizeDigits(line).replace(/\s+/g, "").includes(ocrGroupCode))
+        : -1;
+      const ocrTeacherLine = ocrLines.slice(ocrGroupLineIndex + 1)
+        .map((line) => line.trim())
+        .find((line) => /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
+      const markdownTeacher = teacherFromOpenThaiMarkdown(markdown, courseCode, groupCode);
+      const teacherName = ocrTeacherLine ?? markdownTeacher ?? teacherLine;
       const catalogEntry = courseCode ? courseCatalog.find((entry) => entry.courseCode === courseCode) : null;
       rows.push({
       sourcePage: page,
@@ -694,7 +740,7 @@ function makePageCells(
       sourceStructured: {
         courseCode,
         subject: catalogEntry?.subject ?? null,
-        teacherName: teacherLine,
+        teacherName,
         className: groupCode,
         dayOfWeek,
         startTime,
@@ -712,7 +758,7 @@ function makePageCells(
       courseCode,
       subject: catalogEntry?.subject ?? null,
       teacherName: null,
-      teacherNameCandidate: teacherLine || null,
+      teacherNameCandidate: teacherName || null,
       teacherNameConfirmed: false,
       className: groupCode,
       semester: header.semester,
@@ -806,6 +852,51 @@ export async function inspectRoomSchedulePdf(
           viewport,
         }).promise;
         const grid = detectGrid(canvas);
+        let markdown = "";
+        let textOcrWords: PdfWord[] = [];
+        const textUrl = process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_URL ?? "http://127.0.0.1:8765/text";
+        const markdownUrl = process.env.ROOM_SCHEDULE_OPENTHAI_MARKDOWN_URL ?? textUrl.replace(/\/text\/?$/, "/parse");
+        let textOcrError: unknown = null;
+        if (grid) {
+          try {
+            const response = await fetch(textUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ image: canvas.toBuffer("image/png").toString("base64") }),
+              signal: AbortSignal.timeout(90_000),
+            });
+            if (!response.ok) throw new Error(`OpenThai Text service returned ${response.status}`);
+            const parsed = await response.json() as { lines?: unknown[] };
+            textOcrWords = openThaiTextWords(parsed.lines);
+            if (!textOcrWords.length) throw new Error("OpenThai OCR Text returned no positioned text lines");
+          } catch (error) {
+            textOcrError = error;
+            console.warn("OpenThai OCR Text unavailable; trying Markdown fallback.", error);
+          }
+          if (!textOcrWords.length) {
+            try {
+              const response = await fetch(markdownUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ image: canvas.toBuffer("image/png").toString("base64") }),
+                signal: AbortSignal.timeout(270_000),
+              });
+              if (!response.ok) throw new Error(`OpenThai OCR Markdown returned ${response.status}`);
+              const parsed = await response.json() as { markdown?: string; lines?: unknown[] };
+              markdown = typeof parsed.markdown === "string" ? parsed.markdown : "";
+              if (!markdown && parsed.lines) textOcrWords = openThaiTextWords(parsed.lines);
+            } catch (error) {
+              console.warn("OpenThai OCR Markdown unavailable; using local fallback OCR.", error);
+            }
+          }
+          if (!textOcrWords.length && !markdown
+            && (process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_REQUIRED === "1"
+              || process.env.ROOM_SCHEDULE_OPENTHAI_MARKDOWN_REQUIRED === "1")) {
+            throw textOcrError instanceof Error
+              ? textOcrError
+              : new Error("OpenThai OCR Text is required for schedule imports but returned no text");
+          }
+        }
         const textContent = await page.getTextContent();
         const sourceTextItems = textContent.items.flatMap((item) => {
           if (!("str" in item) || typeof item.str !== "string" || !item.str.trim()
@@ -824,13 +915,17 @@ export async function inspectRoomSchedulePdf(
         let roomSource: RoomSchedulePdfPreviewRow["roomSource"] = "PDF_TEXT";
         if (sourceTextWords.length < 20) {
           onProgress({ page: pageNumber, pageCount, status: "RUNNING_OCR" });
-          if (!worker) {
-            const local = await createLocalOcrWorker();
-            worker = local.worker;
-            tessdataDirectory = local.langDirectory;
+          if (textOcrWords.length) {
+            words = textOcrWords;
+          } else {
+            if (!worker) {
+              const local = await createLocalOcrWorker();
+              worker = local.worker;
+              tessdataDirectory = local.langDirectory;
+            }
+            const recognized = await worker.recognize(canvas.toBuffer("image/png"), {}, { blocks: true });
+            words = ocrWordsToWords(recognized.data);
           }
-          const recognized = await worker.recognize(canvas.toBuffer("image/png"), {}, { blocks: true });
-          words = ocrWordsToWords(recognized.data);
           roomSource = "OCR";
         }
         onProgress({ page: pageNumber, pageCount, status: "EXTRACTING_CELLS" });
@@ -855,6 +950,8 @@ export async function inspectRoomSchedulePdf(
             page: pageNumber,
             width: canvas.width,
             height: canvas.height,
+          markdown,
+          openThaiTextLineCount: textOcrWords.length,
             textSource: roomSource,
             gridDetected: false,
             grid: null,
@@ -893,6 +990,8 @@ export async function inspectRoomSchedulePdf(
           detectedRoom.source,
           pageNumber,
           courseCatalogWords ?? extractionWords,
+          markdown,
+          textOcrWords,
         );
         if (extracted.rows.some((row) => !row.startTime || !row.endTime)) {
           pageWarnings.push({ page: pageNumber, message: "อ่านช่วงเวลาของบางรายการไม่ได้ กรุณาตรวจและแก้เวลาแต่ละรายการก่อนนำเข้า" });
@@ -916,6 +1015,8 @@ export async function inspectRoomSchedulePdf(
           page: pageNumber,
           width: canvas.width,
           height: canvas.height,
+          markdown,
+          openThaiTextLineCount: textOcrWords.length,
           textSource: roomSource ?? "PDF_TEXT",
           gridDetected: true,
           grid: {
