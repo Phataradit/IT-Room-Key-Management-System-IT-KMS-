@@ -533,8 +533,8 @@ export function RoomScheduleImport({
             <Alert
               type="info"
               showIcon
-              title="ระบบอ่าน PDF ทุกหน้าด้วย OpenThai 2.0 OCR Markdown ที่ทำงานในเครื่อง"
-              description="ต้องเปิดตัวอ่าน OpenThai ในเครื่องก่อนนำเข้า ไฟล์ต้นฉบับไม่ถูกส่งไปบริการ OCR ภายนอก และข้อมูลที่อ่านได้จะยังไม่ถูกบันทึกจนกว่าจะตรวจและยืนยัน"
+              title="วิธีอ่านข้อมูลจาก PDF"
+              description="ไฟล์ PDF จะถูกส่งไปยัง API ของระบบเพื่อสร้างตัวอย่าง API อ่านข้อความที่ฝังใน PDF และส่งภาพหน้าที่ตรวจพบตารางไปยัง OpenThai OCR Text ตาม URL ที่ตั้งค่าไว้ (ค่าเริ่มต้น 127.0.0.1:8765 ซึ่งบน Vercel หมายถึงเครื่องของ API เอง) หาก Text ใช้ไม่ได้ ระบบจะลอง OpenThai Markdown แล้วใช้ Tesseract ไทย/อังกฤษเป็นทางเลือก ข้อมูลตัวอย่างยังไม่บันทึกจนกว่าจะตรวจและยืนยัน"
             />
             <Upload.Dragger
               accept="application/pdf,.pdf"
