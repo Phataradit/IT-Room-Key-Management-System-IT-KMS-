@@ -69,6 +69,13 @@ export default async function RoomDetailPage({
           </div>
           <span className={`status-pill status-${status}`}><span />{statusLabel}</span>
         </div>
+        {(user.role === "ADMIN" || user.role === "TEACHER") && (
+          <div className="room-qr-shortcut">
+            <Link className="outline-button" href={`/rooms/qr?room=${encodeURIComponent(room.roomCode)}`}>
+              ดู / พิมพ์ QR Code ห้อง {room.roomCode} (Vector)
+            </Link>
+          </div>
+        )}
         <section className="room-detail-grid">
           <article className="detail-card">
             <h2>ข้อมูลห้อง</h2>

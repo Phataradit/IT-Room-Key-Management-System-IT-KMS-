@@ -48,3 +48,11 @@ next-env.d.ts
 # IDE and agent settings
 .vscode/
 .agents/
+
+.vercel
+.env*
+
+# AI handoff state
+.ai/
+.worktrees/
+tmp/

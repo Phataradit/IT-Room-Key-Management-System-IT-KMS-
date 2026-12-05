@@ -6,14 +6,23 @@ import { LoginForm } from "./login-form";
 
 export const instant = false;
 
+function safeCallbackUrl(value: string | string[] | undefined) {
+  const candidate = Array.isArray(value) ? value[0] : value;
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("\\")) {
+    return null;
+  }
+  return candidate;
+}
+
 export default async function LoginPage({
   searchParams,
 }: PageProps<"/login">) {
   await connection();
   const query = await searchParams;
+  const callbackUrl = safeCallbackUrl(query.callbackUrl);
   const session = await getServerSession(authOptions);
   if (session?.user) {
-    redirect(session.user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard");
+    redirect(callbackUrl ?? (session.user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard"));
   }
 
   const logoutStatus =
@@ -23,5 +32,5 @@ export default async function LoginPage({
       ? query.logout
       : null;
 
-  return <LoginForm logoutStatus={logoutStatus} />;
+  return <LoginForm logoutStatus={logoutStatus} callbackUrl={callbackUrl} />;
 }

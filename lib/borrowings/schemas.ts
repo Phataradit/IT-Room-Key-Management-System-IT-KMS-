@@ -26,6 +26,24 @@ export const returnSchema = z.object({
   returnNote: z.string().trim().max(2000).optional(),
 });
 
+export const qrScanActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("borrow"),
+    durationMinutes: z.number().int().min(15).max(480).default(120),
+    purpose: z.string().trim().min(2, "กรุณาระบุวัตถุประสงค์อย่างน้อย 2 ตัวอักษร").max(500).default("ใช้งานห้องเรียน"),
+    attendeeCount: z.number().int().min(1, "จำนวนผู้ใช้งานต้องอย่างน้อย 1 คน").max(1000).default(1),
+  }),
+  z.object({
+    action: z.literal("start"),
+    bookingId: z.string().min(1).max(64),
+  }),
+  z.object({
+    action: z.literal("return"),
+    bookingId: z.string().min(1).max(64).optional(),
+    returnNote: z.string().trim().max(2000).optional(),
+  }),
+]);
+
 export const listQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(10),

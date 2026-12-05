@@ -1,6 +1,11 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/options";
 import { prisma } from "@/lib/db/prisma";
+import {
+  AUTH_AUDIT_ACTIONS,
+  extractRequestMeta,
+  recordAuthAuditEvent,
+} from "@/lib/audit/auth-events";
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -40,6 +45,14 @@ export async function POST(request: Request) {
       revokedAt: null,
     },
     data: { revokedAt: new Date() },
+  });
+
+  await recordAuthAuditEvent({
+    action: AUTH_AUDIT_ACTIONS.LOGOUT,
+    userId: session.user.id,
+    entityId: session.user.id,
+    newValue: { sessionId: session.user.sessionId },
+    ...extractRequestMeta(request.headers),
   });
 
   return new Response(null, {

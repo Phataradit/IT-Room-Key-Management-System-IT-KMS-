@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   AppstoreOutlined,
@@ -11,11 +12,13 @@ import {
   HomeOutlined,
   FileTextOutlined,
   QrcodeOutlined,
+  SafetyOutlined,
 } from "@ant-design/icons";
 import { Drawer } from "antd";
 import type { UserRole } from "@prisma/client";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { SignOutButton } from "@/components/layout/sign-out-button";
+import { AccessibilityControls } from "@/components/layout/accessibility-controls";
 
 type DashboardShellProps = {
   children: React.ReactNode;
@@ -41,11 +44,20 @@ const statisticsNavigationItem = {
   key: "statistics",
 };
 
+const auditLogNavigationItem = {
+  href: "/admin/audit-log",
+  label: "ประวัติเข้าสู่ระบบ",
+  icon: <SafetyOutlined />,
+  key: "audit-log",
+};
+
 export function DashboardShell({ children, userName, roleLabel, userRole, active }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navigation = userRole === "ADMIN" || userRole === "TEACHER"
-    ? [baseNavigation[0], statisticsNavigationItem, ...baseNavigation.slice(1)]
-    : baseNavigation;
+  const navigation = userRole === "ADMIN"
+    ? [baseNavigation[0], statisticsNavigationItem, ...baseNavigation.slice(1), auditLogNavigationItem]
+    : userRole === "TEACHER"
+      ? [baseNavigation[0], statisticsNavigationItem, ...baseNavigation.slice(1)]
+      : baseNavigation;
 
   useEffect(() => {
     function handlePageShow(event: PageTransitionEvent) {
@@ -73,7 +85,16 @@ export function DashboardShell({ children, userName, roleLabel, userRole, active
     <div className="app-shell">
       <aside className="sidebar">
         <Link className="sidebar-brand" href="/dashboard">
-          <span className="sidebar-logo">K</span>
+          <span className="sidebar-logo">
+            <Image
+              src="/images/it-kms-logo-icon.png"
+              alt="IT-KMS"
+              width={40}
+              height={40}
+              priority
+              className="sidebar-logo-img"
+            />
+          </span>
           <span><strong>IT-KMS</strong><small>KEY MANAGEMENT</small></span>
         </Link>
         <div className="sidebar-caption">เมนูหลัก</div>
@@ -95,6 +116,7 @@ export function DashboardShell({ children, userName, roleLabel, userRole, active
         <header className="topbar">
           <div className="breadcrumb">ระบบจัดการกุญแจ <span>/</span> หน้าหลัก</div>
           <div className="topbar-actions">
+            <AccessibilityControls variant="topbar" />
             <NotificationBell />
             <div className="topbar-divider" />
             <div className="user-menu">
@@ -115,7 +137,18 @@ export function DashboardShell({ children, userName, roleLabel, userRole, active
         </header>
         <main>{children}</main>
         <Drawer
-          title="เมนู IT-KMS"
+          title={
+            <span className="mobile-drawer-title">
+              <Image
+                src="/images/it-kms-logo-icon.png"
+                alt=""
+                width={26}
+                height={26}
+                className="mobile-drawer-logo"
+              />
+              <span>เมนู IT-KMS</span>
+            </span>
+          }
           placement="left"
           size="min(88vw, 360px)"
           open={mobileMenuOpen}
@@ -141,6 +174,7 @@ export function DashboardShell({ children, userName, roleLabel, userRole, active
               </Link>
             ))}
           </nav>
+          <AccessibilityControls variant="drawer" />
           <SignOutButton />
         </Drawer>
       </div>

@@ -139,12 +139,15 @@ export function QrScanner() {
         </>
       )}
       {error && <p className="scanner-error" role="alert">{error}</p>}
-      {cameraUnavailable && (
-        <label className="scanner-capture-button">
-          ถ่ายภาพหรือเลือกรูป QR Code
-          <input type="file" accept="image/*" capture="environment" onChange={handleImageChange} />
-        </label>
-      )}
+      <label className="scanner-capture-button">
+        {cameraUnavailable ? "ถ่ายภาพหรือเลือกรูป QR Code" : "อัปโหลดไฟล์ภาพ / Vector QR (PNG, JPG, SVG)"}
+        <input
+          type="file"
+          accept="image/*,.svg"
+          capture={cameraUnavailable ? "environment" : undefined}
+          onChange={handleImageChange}
+        />
+      </label>
       <p className="scanner-privacy">กล้องทำงานบนอุปกรณ์ของคุณ ภาพไม่ได้ถูกบันทึกหรือส่งไปที่อื่น</p>
     </section>
   );

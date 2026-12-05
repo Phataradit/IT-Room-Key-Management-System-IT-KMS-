@@ -1,0 +1,1 @@
+Thoroughly update `.ai/HANDOFF.md` using its existing template with the current session state: objective, completed work, in-progress files, blockers, decisions, edge cases, and exact next steps. Run `git status` and `git diff --stat` and summarize the changes. Set Last Updated and Last Active Agent. Then confirm readiness to switch agents.

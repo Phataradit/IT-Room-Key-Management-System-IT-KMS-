@@ -6,16 +6,19 @@ import type { UserRole } from "@prisma/client";
 import { authOptions } from "@/lib/auth/options";
 import { prisma } from "@/lib/db/prisma";
 
-export async function requireUser() {
+export async function requireUser(callbackUrl?: string) {
   await connection();
   const session = await getServerSession(authOptions);
-  if (!session?.user) redirect("/login");
+  const loginTarget = callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
+    ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
+    : "/login";
+  if (!session?.user) redirect(loginTarget);
 
   const user = await prisma.user.findFirst({
     where: { id: session.user.id, status: "ACTIVE", deletedAt: null },
     select: { id: true, email: true, firstName: true, lastName: true, role: true },
   });
-  if (!user) redirect("/login");
+  if (!user) redirect(loginTarget);
 
   return {
     ...user,

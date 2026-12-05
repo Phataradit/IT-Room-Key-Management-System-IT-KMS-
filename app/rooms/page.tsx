@@ -1,4 +1,5 @@
-import { BorrowStatus } from "@prisma/client";
+import Link from "next/link";
+import { BookingStatus, BorrowStatus } from "@prisma/client";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { requireUser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db/prisma";
@@ -8,6 +9,7 @@ export const instant = false;
 
 export default async function RoomsPage() {
   const user = await requireUser();
+  const canManageQr = user.role === "ADMIN" || user.role === "TEACHER";
   const rooms = await prisma.room.findMany({
     where: { deletedAt: null },
     orderBy: { roomCode: "asc" },
@@ -17,6 +19,11 @@ export default async function RoomsPage() {
           status: { in: [BorrowStatus.PENDING, BorrowStatus.BORROWED, BorrowStatus.OVERDUE] },
           returnedAt: null,
         },
+        select: { id: true },
+        take: 1,
+      },
+      bookings: {
+        where: { status: BookingStatus.USING },
         select: { id: true },
         take: 1,
       },
@@ -32,11 +39,17 @@ export default async function RoomsPage() {
             <h1>ห้องทั้งหมด</h1>
             <p className="welcome-subtitle">ค้นหาและตรวจสอบสถานะห้องในวิทยาลัย</p>
           </div>
+          {canManageQr && (
+            <Link className="primary-button" href="/rooms/qr">
+              QR Code ห้องทั้งหมด (Vector)
+            </Link>
+          )}
         </div>
         <section className="room-list">
           {rooms.map((room) => {
-            const status = room.status === "MAINTENANCE" ? "maintenance" : room.borrows.length ? "borrowed" : room.status === "DISABLED" ? "maintenance" : "available";
-            const label = room.status === "MAINTENANCE" ? "ปิดปรับปรุง" : room.status === "DISABLED" ? "ปิดใช้งาน" : room.borrows.length ? "กำลังใช้งาน" : "ว่าง";
+            const isActiveUse = room.borrows.length > 0 || room.bookings.length > 0;
+            const status = room.status === "MAINTENANCE" ? "maintenance" : isActiveUse ? "borrowed" : room.status === "DISABLED" ? "maintenance" : "available";
+            const label = room.status === "MAINTENANCE" ? "ปิดปรับปรุง" : room.status === "DISABLED" ? "ปิดใช้งาน" : isActiveUse ? "กำลังใช้งาน" : "ว่าง";
             return (
               <a className="room-row" href={`/rooms/${encodeURIComponent(room.roomCode)}`} key={room.id}>
                 <div className="room-code">{room.roomCode.slice(0, 1)}</div>

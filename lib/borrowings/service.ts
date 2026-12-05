@@ -408,3 +408,190 @@ export async function changeBorrowingStatus(
     throw new BorrowingError("ไม่รองรับการดำเนินการนี้", "INVALID_ACTION", 400);
   });
 }
+
+async function findActiveRoomByQrToken(tx: Prisma.TransactionClient, qrToken: string) {
+  const room = await tx.room.findFirst({
+    where: { qrToken, qrRevokedAt: null, deletedAt: null },
+    select: { id: true, roomCode: true, roomName: true, status: true, capacity: true },
+  });
+  if (!room) {
+    throw new BorrowingError("ไม่พบห้องที่ตรงกับ QR Code นี้ หรือ QR Code ถูกยกเลิกแล้ว", "ROOM_QR_NOT_FOUND", 404);
+  }
+  return room;
+}
+
+export async function instantBorrowRoomByQrToken(
+  actor: Actor,
+  qrToken: string,
+  input: { durationMinutes: number; purpose: string; attendeeCount: number },
+  request: AuditRequest,
+) {
+  return prisma.$transaction(async (tx) => {
+    const targetRoom = await findActiveRoomByQrToken(tx, qrToken);
+    await lockRoom(tx, targetRoom.id);
+
+    if (targetRoom.status === RoomStatus.DISABLED || targetRoom.status === RoomStatus.MAINTENANCE) {
+      throw new BorrowingError("ห้องนี้ปิดใช้งานหรืออยู่ระหว่างปรับปรุง", "ROOM_UNAVAILABLE", 409);
+    }
+    if (targetRoom.capacity !== null && input.attendeeCount > targetRoom.capacity) {
+      throw new BorrowingError(`จำนวนผู้ใช้งานเกินความจุห้อง (${targetRoom.capacity} คน)`, "ROOM_CAPACITY_EXCEEDED", 422);
+    }
+
+    const activeUsing = await tx.roomBooking.findFirst({
+      where: { roomId: targetRoom.id, status: BookingStatus.USING },
+      select: { bookingNo: true },
+    });
+    if (activeUsing) {
+      throw new BorrowingError(
+        `ห้องนี้กำลังถูกใช้งานอยู่ (${activeUsing.bookingNo}) กรุณาคืนห้องก่อนยืมใหม่`,
+        "ROOM_IN_USE",
+        409,
+      );
+    }
+
+    const now = new Date();
+    const endsAt = new Date(now.getTime() + input.durationMinutes * 60_000);
+    const approvedConflict = await tx.roomBooking.findFirst({
+      where: {
+        roomId: targetRoom.id,
+        status: BookingStatus.APPROVED,
+        startsAt: { lt: endsAt },
+        endsAt: { gt: now },
+      },
+      orderBy: { startsAt: "asc" },
+      select: { bookingNo: true, userId: true },
+    });
+    if (approvedConflict) {
+      throw new BorrowingError(
+        approvedConflict.userId === actor.id
+          ? `คุณมีรายการจองที่อนุมัติแล้ว (${approvedConflict.bookingNo}) ในช่วงเวลานี้ กรุณากดเริ่มใช้งานรายการจอง`
+          : `ช่วงเวลานี้ชนกับรายการจองที่อนุมัติแล้ว (${approvedConflict.bookingNo})`,
+        "ROOM_TIME_CONFLICT",
+        409,
+      );
+    }
+
+    const bookingNo = `RM-${bangkokDateStamp(now)}-${randomBytes(8).toString("hex").toUpperCase()}`;
+    const isStaff = actor.role === UserRole.TEACHER || actor.role === UserRole.ADMIN;
+    const booking = await tx.roomBooking.create({
+      data: {
+        bookingNo,
+        userId: actor.id,
+        roomId: targetRoom.id,
+        startsAt: now,
+        endsAt,
+        status: BookingStatus.USING,
+        purpose: input.purpose,
+        attendeeCount: input.attendeeCount,
+        note: "ยืม-เริ่มใช้งานทันทีผ่าน QR Code",
+        approvedAt: now,
+        approvedById: isStaff ? actor.id : null,
+        startedAt: now,
+      },
+    });
+
+    await notify(
+      tx,
+      actor.id,
+      NotificationType.BORROW_SUCCESS,
+      "ยืมห้องผ่าน QR สำเร็จ",
+      `เริ่มใช้งานห้อง ${targetRoom.roomCode} (${booking.bookingNo}) แล้ว`,
+      booking.id,
+    );
+    await writeAudit(tx, actor, "ROOM_BOOKING_QR_BORROW", booking.id, undefined, {
+      bookingNo: booking.bookingNo,
+      roomId: targetRoom.id,
+      roomCode: targetRoom.roomCode,
+      startsAt: now.toISOString(),
+      endsAt: endsAt.toISOString(),
+      status: BookingStatus.USING,
+    }, request);
+
+    return booking;
+  });
+}
+
+export async function startApprovedBookingByQrToken(
+  actor: Actor,
+  qrToken: string,
+  bookingId: string,
+  request: AuditRequest,
+) {
+  const room = await prisma.room.findFirst({
+    where: { qrToken, qrRevokedAt: null, deletedAt: null },
+    select: { id: true },
+  });
+  if (!room) {
+    throw new BorrowingError("ไม่พบห้องที่ตรงกับ QR Code นี้ หรือ QR Code ถูกยกเลิกแล้ว", "ROOM_QR_NOT_FOUND", 404);
+  }
+  const booking = await prisma.roomBooking.findUnique({
+    where: { id: bookingId },
+    select: { roomId: true },
+  });
+  if (!booking || booking.roomId !== room.id) {
+    throw new BorrowingError("รายการจองนี้ไม่ตรงกับห้องที่สแกน QR Code", "ROOM_BOOKING_MISMATCH", 409);
+  }
+  return changeBorrowingStatus(actor, bookingId, "start", request);
+}
+
+export async function returnRoomByQrToken(
+  actor: Actor,
+  qrToken: string,
+  request: AuditRequest,
+  detail?: { bookingId?: string; returnNote?: string },
+) {
+  return prisma.$transaction(async (tx) => {
+    const targetRoom = await findActiveRoomByQrToken(tx, qrToken);
+    await lockRoom(tx, targetRoom.id);
+
+    const current = await tx.roomBooking.findFirst({
+      where: {
+        roomId: targetRoom.id,
+        status: BookingStatus.USING,
+        ...(detail?.bookingId ? { id: detail.bookingId } : {}),
+      },
+      orderBy: { startedAt: "desc" },
+    });
+    if (!current) {
+      throw new BorrowingError("ไม่พบรายการที่กำลังใช้งานอยู่ในห้องนี้", "NO_ACTIVE_BOOKING", 409);
+    }
+
+    const canReturn = current.userId === actor.id
+      || actor.role === UserRole.TEACHER
+      || actor.role === UserRole.ADMIN;
+    if (!canReturn) {
+      throw new BorrowingError(
+        "เฉพาะผู้ที่ยืมห้องนี้ หรือครู/ผู้ดูแลระบบเท่านั้นที่กดคืนห้องได้",
+        "FORBIDDEN",
+        403,
+      );
+    }
+
+    await lockBooking(tx, current.id);
+    const updated = await tx.roomBooking.update({
+      where: { id: current.id },
+      data: {
+        status: BookingStatus.RETURNED,
+        returnedAt: new Date(),
+        returnedById: actor.id,
+        returnNote: detail?.returnNote || null,
+      },
+    });
+
+    await notify(
+      tx,
+      current.userId,
+      NotificationType.RETURN_SUCCESS,
+      "คืนห้องผ่าน QR สำเร็จ",
+      `รายการ ${current.bookingNo} ห้อง ${targetRoom.roomCode} คืนห้องเรียบร้อย`,
+      current.id,
+    );
+    await writeAudit(tx, actor, "ROOM_BOOKING_QR_RETURN", current.id, { status: current.status }, {
+      status: updated.status,
+      roomCode: targetRoom.roomCode,
+      returnNote: updated.returnNote,
+    }, request);
+
+    return updated;
+  });
+}

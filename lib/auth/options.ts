@@ -4,6 +4,11 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
+import {
+  AUTH_AUDIT_ACTIONS,
+  extractRequestMeta,
+  recordAuthAuditEvent,
+} from "@/lib/audit/auth-events";
 
 const authSessionMaxAge = 30 * 24 * 60 * 60;
 
@@ -23,11 +28,19 @@ export const authOptions: NextAuthOptions = {
         username: { label: "Username or email", type: "text" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
+        const { ipAddress, userAgent } = extractRequestMeta(req?.headers);
+
         // Step 1: Validate input
         const parsed = credentialsSchema.safeParse(credentials);
         if (!parsed.success) {
           console.warn("[auth] Login rejected: invalid input format");
+          await recordAuthAuditEvent({
+            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+            newValue: { reason: "INVALID_INPUT" },
+            ipAddress,
+            userAgent,
+          });
           return null;
         }
 
@@ -59,24 +72,44 @@ export const authOptions: NextAuthOptions = {
           } else {
             console.error("[auth] DATABASE QUERY ERROR during login:", message);
           }
+          await recordAuthAuditEvent({
+            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+            newValue: { identifier, reason: "DATABASE_ERROR" },
+            ipAddress,
+            userAgent,
+          });
           // Re-throw so NextAuth returns an error response (not just "wrong credentials")
           throw new Error("DatabaseError");
         }
 
         // Step 3: Check user existence
         if (!user) {
-          console.warn(
-            `[auth] Login failed: account not found for identifier "${identifier}"`
-          );
-          return null;
+          console.warn("[auth] Login failed: account not found");
+          await recordAuthAuditEvent({
+            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+            newValue: { identifier, reason: "NOT_FOUND" },
+            ipAddress,
+            userAgent,
+          });
+          throw new Error("AccountNotFound");
         }
 
         // Step 4: Check account status
         if (user.status !== "ACTIVE") {
-          console.warn(
-            `[auth] Login failed: account "${identifier}" has status "${user.status}"`
-          );
-          return null;
+          console.warn(`[auth] Login failed: account status "${user.status}"`);
+          const isSuspended = user.status === "SUSPENDED";
+          await recordAuthAuditEvent({
+            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+            userId: user.id,
+            entityId: user.id,
+            newValue: {
+              identifier,
+              reason: isSuspended ? "SUSPENDED" : "INACTIVE",
+            },
+            ipAddress,
+            userAgent,
+          });
+          throw new Error(isSuspended ? "AccountSuspended" : "AccountInactive");
         }
 
         // Step 5: Verify password
@@ -91,14 +124,28 @@ export const authOptions: NextAuthOptions = {
             "[auth] Password verification error (possible hash format issue):",
             error instanceof Error ? error.message : String(error)
           );
-          return null;
+          await recordAuthAuditEvent({
+            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+            userId: user.id,
+            entityId: user.id,
+            newValue: { identifier, reason: "INVALID_PASSWORD" },
+            ipAddress,
+            userAgent,
+          });
+          throw new Error("InvalidPassword");
         }
 
         if (!passwordMatch) {
-          console.warn(
-            `[auth] Login failed: password mismatch for "${identifier}"`
-          );
-          return null;
+          console.warn("[auth] Login failed: invalid password");
+          await recordAuthAuditEvent({
+            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+            userId: user.id,
+            entityId: user.id,
+            newValue: { identifier, reason: "INVALID_PASSWORD" },
+            ipAddress,
+            userAgent,
+          });
+          throw new Error("InvalidPassword");
         }
 
         // Step 6: Update last login timestamp
@@ -115,9 +162,16 @@ export const authOptions: NextAuthOptions = {
           );
         }
 
-        console.info(
-          `[auth] Login successful: "${identifier}" (role: ${user.role})`
-        );
+        await recordAuthAuditEvent({
+          action: AUTH_AUDIT_ACTIONS.LOGIN_SUCCESS,
+          userId: user.id,
+          entityId: user.id,
+          newValue: { role: user.role },
+          ipAddress,
+          userAgent,
+        });
+
+        console.info(`[auth] Login successful (role: ${user.role})`);
 
         return {
           id: user.id,

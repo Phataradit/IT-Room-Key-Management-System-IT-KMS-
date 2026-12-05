@@ -60,7 +60,7 @@ export function CourseSearch() {
       {searched && course && (
         <Card style={{ marginTop: 16 }}>
           <Space align="start">
-            <BookOutlined style={{ fontSize: 24, color: "#1677ff", marginTop: 4 }} />
+            <BookOutlined style={{ fontSize: "1.5rem", color: "#1677ff", marginTop: 4 }} />
             <div>
               <Typography.Text type="secondary">{course.courseCode}</Typography.Text>
               <Typography.Title level={3} style={{ margin: "4px 0 0" }}>{course.courseName}</Typography.Title>
