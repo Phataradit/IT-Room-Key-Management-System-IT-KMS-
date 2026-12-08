@@ -6,7 +6,11 @@ import type { UserRole } from "@prisma/client";
 import { authOptions } from "@/lib/auth/options";
 import { prisma } from "@/lib/db/prisma";
 
-export async function requireUser(callbackUrl?: string) {
+export type RequireUserOptions = {
+  allowPasswordChangeRequired?: boolean;
+};
+
+export async function requireUser(callbackUrl?: string, options?: RequireUserOptions) {
   await connection();
   const session = await getServerSession(authOptions);
   const loginTarget = callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
@@ -16,9 +20,23 @@ export async function requireUser(callbackUrl?: string) {
 
   const user = await prisma.user.findFirst({
     where: { id: session.user.id, status: "ACTIVE", deletedAt: null },
-    select: { id: true, email: true, firstName: true, lastName: true, role: true },
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      role: true,
+      studentId: true,
+      employeeId: true,
+      mustChangePassword: true,
+    },
   });
   if (!user) redirect(loginTarget);
+
+  if (user.mustChangePassword && !options?.allowPasswordChangeRequired) {
+    redirect("/account/change-password");
+  }
 
   return {
     ...user,

@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 
 export {
+  ADMIN_USER_AUDIT_ACTIONS,
   ALL_AUTH_AUDIT_ACTIONS,
   AUTH_ACTION_LABELS,
   AUTH_AUDIT_ACTIONS,

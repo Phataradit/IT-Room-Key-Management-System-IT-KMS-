@@ -39,6 +39,15 @@ export const AUTH_ACTION_LABELS: Record<AuthAuditAction, string> = {
   AUTH_PASSWORD_RESET_COMPLETED: "รีเซ็ตรหัสผ่านสำเร็จ",
 };
 
+export const ADMIN_USER_AUDIT_ACTIONS = {
+  USER_CREATED: "ADMIN_USER_CREATED",
+  USER_UPDATED: "ADMIN_USER_UPDATED",
+  USER_STATUS_CHANGED: "ADMIN_USER_STATUS_CHANGED",
+  USER_SESSIONS_REVOKED: "ADMIN_USER_SESSIONS_REVOKED",
+  USER_DELETED: "ADMIN_USER_DELETED",
+  USERS_IMPORTED: "ADMIN_USERS_IMPORTED",
+} as const;
+
 export const AUTH_FAILURE_REASON_LABELS: Record<AuthFailureReason, string> = {
   NOT_FOUND: "ไม่พบบัญชีผู้ใช้",
   INVALID_PASSWORD: "รหัสผ่านไม่ถูกต้อง",

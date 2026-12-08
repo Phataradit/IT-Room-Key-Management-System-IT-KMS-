@@ -1,0 +1,31 @@
+import { spawnSync } from "node:child_process";
+
+const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
+const extraNextArgs = process.argv.slice(2);
+
+function run(command, args) {
+  const result = spawnSync(command, args, {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (result.error) {
+    console.error(`[build] Failed to run ${command} ${args.join(" ")}:`, result.error.message);
+    process.exit(1);
+  }
+  if ((result.status ?? 1) !== 0) {
+    process.exit(result.status ?? 1);
+  }
+}
+
+run(npxCmd, ["prisma", "generate"]);
+
+if (
+  process.env.VERCEL_ENV === "production" &&
+  process.env.DATABASE_URL &&
+  process.env.DIRECT_URL
+) {
+  console.info("[build] Running prisma migrate deploy against production database...");
+  run(npxCmd, ["prisma", "migrate", "deploy"]);
+}
+
+run(npxCmd, ["next", "build", ...extraNextArgs]);

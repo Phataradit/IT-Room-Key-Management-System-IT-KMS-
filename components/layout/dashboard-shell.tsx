@@ -11,8 +11,10 @@ import {
   MenuOutlined,
   HomeOutlined,
   FileTextOutlined,
+  KeyOutlined,
   QrcodeOutlined,
   SafetyOutlined,
+  TeamOutlined,
 } from "@ant-design/icons";
 import { Drawer } from "antd";
 import type { UserRole } from "@prisma/client";
@@ -44,6 +46,13 @@ const statisticsNavigationItem = {
   key: "statistics",
 };
 
+const usersNavigationItem = {
+  href: "/admin/users",
+  label: "จัดการผู้ใช้",
+  icon: <TeamOutlined />,
+  key: "users",
+};
+
 const auditLogNavigationItem = {
   href: "/admin/audit-log",
   label: "ประวัติเข้าสู่ระบบ",
@@ -51,13 +60,32 @@ const auditLogNavigationItem = {
   key: "audit-log",
 };
 
+const changePasswordNavigationItem = {
+  href: "/account/change-password",
+  label: "เปลี่ยนรหัสผ่าน",
+  icon: <KeyOutlined />,
+  key: "change-password",
+};
+
 export function DashboardShell({ children, userName, roleLabel, userRole, active }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigation = userRole === "ADMIN"
-    ? [baseNavigation[0], statisticsNavigationItem, ...baseNavigation.slice(1), auditLogNavigationItem]
+    ? [
+        baseNavigation[0],
+        statisticsNavigationItem,
+        ...baseNavigation.slice(1),
+        usersNavigationItem,
+        auditLogNavigationItem,
+        changePasswordNavigationItem,
+      ]
     : userRole === "TEACHER"
-      ? [baseNavigation[0], statisticsNavigationItem, ...baseNavigation.slice(1)]
-      : baseNavigation;
+      ? [
+          baseNavigation[0],
+          statisticsNavigationItem,
+          ...baseNavigation.slice(1),
+          changePasswordNavigationItem,
+        ]
+      : [...baseNavigation, changePasswordNavigationItem];
 
   useEffect(() => {
     function handlePageShow(event: PageTransitionEvent) {

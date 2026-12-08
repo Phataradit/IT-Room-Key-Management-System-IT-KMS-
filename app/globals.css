@@ -4714,6 +4714,264 @@ html[data-theme="dark"] .audit-date-input {
   flex-wrap: wrap;
 }
 
+.forced-change-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 20px clamp(16px, 4vw, 32px) 40px;
+  background: var(--background, #f6f9fc);
+}
+
+.forced-change-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto 24px;
+}
+
+.forced-change-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.forced-change-container {
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+  padding: 28px;
+  border: 1px solid var(--border-color, #e5ebf2);
+  border-radius: 16px;
+  background: var(--surface, #ffffff);
+  box-shadow: 0 12px 32px rgb(15 23 42 / 6%);
+}
+
+.change-password-panel {
+  max-width: 560px;
+}
+
+.change-password-card {
+  padding: 24px;
+  border: 1px solid var(--border-color, #e5ebf2);
+  border-radius: 14px;
+  background: var(--surface, #ffffff);
+}
+
+.forced-change-container .change-password-card {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.password-strength-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 12px;
+}
+
+.password-strength-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.password-strength-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+
+.password-strength-fill.level-weak {
+  background: #dc2626;
+}
+
+.password-strength-fill.level-medium {
+  background: #d97706;
+}
+
+.password-strength-fill.level-strong {
+  background: #16a34a;
+}
+
+.password-strength-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.password-strength-label.level-weak {
+  color: #b91c1c;
+}
+
+.password-strength-label.level-medium {
+  color: #b45309;
+}
+
+.password-strength-label.level-strong {
+  color: #15803d;
+}
+
+.password-policy-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle, #eef1f5);
+  border-radius: 10px;
+  background: var(--surface-subtle, #f8fafc);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-muted, #64748b);
+}
+
+.password-policy-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-policy-list li.ok {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.user-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.user-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.user-modal-grid label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-secondary, #344b63);
+}
+
+.user-modal-hint {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted, #64748b);
+}
+
+.temp-password-box {
+  padding: 14px 16px;
+  border: 1px dashed var(--border-input, #cbd5e1);
+  border-radius: 10px;
+  background: var(--surface-subtle, #f8fafc);
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.import-upload-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.import-upload-row input[type="file"] {
+  display: none;
+}
+
+.import-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+html[data-theme="dark"] .forced-change-shell {
+  background: var(--background);
+}
+
+html[data-theme="dark"] .forced-change-container,
+html[data-theme="dark"] .change-password-card {
+  border-color: var(--border-color);
+  background: var(--surface);
+}
+
+html[data-theme="dark"] .password-strength-track {
+  background: #243247;
+}
+
+html[data-theme="dark"] .password-strength-label.level-weak {
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .password-strength-label.level-medium {
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] .password-strength-label.level-strong,
+html[data-theme="dark"] .password-policy-list li.ok {
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .password-policy-list,
+html[data-theme="dark"] .temp-password-box {
+  border-color: var(--border-color);
+  background: var(--surface-subtle);
+}
+
+.login-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.login-options-row .login-remember {
+  margin: 0;
+}
+
+.login-forgot-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #2363c8;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-forgot-link:hover {
+  text-decoration: underline;
+}
+
+.auth-back-link-wrap {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+}
+
+html[data-theme="dark"] .login-forgot-link {
+  color: #93c5fd;
+}
+
 @media print {
   html,
   html[data-font-scale] {

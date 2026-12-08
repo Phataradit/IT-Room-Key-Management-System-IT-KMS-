@@ -6,7 +6,7 @@
     "postinstall": "prisma generate",
     "predev": "node scripts/ensure-local-db.mjs",
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "node scripts/vercel-build.mjs",
     "start": "next start",
     "start:lan": "next start --hostname 0.0.0.0",
     "lint": "eslint",
@@ -37,8 +37,10 @@
     "bcryptjs": "^3.0.3",
     "next": "16.5.0",
     "next-auth": "^4.24.15",
+    "nodemailer": "^7.0.13",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "read-excel-file": "^9.3.25",
     "zod": "^4.6.6"
   },
   "prisma": {
@@ -51,6 +53,7 @@
     "@napi-rs/canvas": "^1.0.10",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

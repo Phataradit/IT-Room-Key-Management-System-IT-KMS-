@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { pruneOldLoginAttempts } from "@/lib/auth/login-delay";
+import { pruneExpiredPasswordResetTokens } from "@/lib/auth/password-reset";
 
 function authorized(request: Request) {
   const expected = process.env.CRON_SECRET;
@@ -37,8 +38,11 @@ async function handleCleanup(request: Request) {
   }
 
   try {
-    const result = await pruneOldLoginAttempts();
-    return Response.json({ success: true, data: result });
+    const [loginAttempts, resetTokens] = await Promise.all([
+      pruneOldLoginAttempts(),
+      pruneExpiredPasswordResetTokens(),
+    ]);
+    return Response.json({ success: true, data: { loginAttempts, resetTokens } });
   } catch (error) {
     console.error("Auth attempt cleanup job failed:", error);
     return Response.json(

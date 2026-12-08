@@ -7,6 +7,7 @@ declare module "next-auth" {
       id: string;
       role: UserRole;
       sessionId: string;
+      mustChangePassword?: boolean;
     } & DefaultSession["user"];
   }
 

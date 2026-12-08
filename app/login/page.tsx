@@ -22,6 +22,9 @@ export default async function LoginPage({
   const callbackUrl = safeCallbackUrl(query.callbackUrl);
   const session = await getServerSession(authOptions);
   if (session?.user) {
+    if (session.user.mustChangePassword) {
+      redirect("/account/change-password");
+    }
     redirect(callbackUrl ?? (session.user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard"));
   }
 
@@ -32,5 +35,13 @@ export default async function LoginPage({
       ? query.logout
       : null;
 
-  return <LoginForm logoutStatus={logoutStatus} callbackUrl={callbackUrl} />;
+  const resetSuccess = query.reset === "success";
+
+  return (
+    <LoginForm
+      logoutStatus={logoutStatus}
+      resetSuccess={resetSuccess}
+      callbackUrl={callbackUrl}
+    />
+  );
 }

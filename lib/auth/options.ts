@@ -242,7 +242,14 @@ export const authOptions: NextAuthOptions = {
           expiresAt: { gt: new Date() },
           user: { is: { status: "ACTIVE", deletedAt: null } },
         },
-        select: { id: true },
+        select: {
+          id: true,
+          user: {
+            select: {
+              mustChangePassword: true,
+            },
+          },
+        },
       });
       if (!activeSession) {
         session.user = undefined;
@@ -252,6 +259,7 @@ export const authOptions: NextAuthOptions = {
       session.user.id = userId;
       session.user.role = token.role;
       session.user.sessionId = sessionId;
+      session.user.mustChangePassword = activeSession.user.mustChangePassword;
       return session;
     },
   },
