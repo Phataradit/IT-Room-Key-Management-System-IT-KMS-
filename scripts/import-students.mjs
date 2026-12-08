@@ -6,7 +6,6 @@ import { PrismaClient } from "@prisma/client";
 const args = process.argv.slice(2);
 const allowLocal = args.includes("--allow-local");
 const filePath = resolve(args.find((arg) => !arg.startsWith("--")) ?? "../student-auth-starter/Students-UTF8.csv");
-const department = "เทคโนโลยีธุรกิจดิจิทัล";
 const prisma = new PrismaClient();
 
 function parseCsv(source) {

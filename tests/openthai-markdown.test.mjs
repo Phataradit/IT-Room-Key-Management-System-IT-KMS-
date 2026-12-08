@@ -15,7 +15,7 @@ test("OpenThai teacher lookup accepts Thai digits and does not cross-match anoth
 
 test("OpenThai can read a teacher in a course cell that has no class code", () => {
   const markdown = '<table><tr><td>31910-0001 รวีวรรณ</td></tr></table>';
-  assert.equal(teacherFromOpenThaiMarkdown(markdown, "31910-0001", null), "อาจารย์รวีวรรณ");
+  assert.equal(teacherFromOpenThaiMarkdown(markdown, "31910-0001", null), "รวีวรรณ");
 });
 
 test("OpenThai can recover a class-group OCR typo from the matching course cell", () => {

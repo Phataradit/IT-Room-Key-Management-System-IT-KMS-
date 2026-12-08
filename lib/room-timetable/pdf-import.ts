@@ -294,21 +294,43 @@ function ocrWordsToWords(workerData: Awaited<ReturnType<Worker["recognize"]>>["d
   ) ?? [];
 }
 
+type OpenThaiWordToken = {
+  text?: unknown;
+  box?: unknown;
+  confidence?: unknown;
+};
+
+type OpenThaiLineToken = {
+  text?: unknown;
+  box?: unknown;
+  confidence?: unknown;
+  words?: unknown;
+};
+
+function isBoxPoint(point: unknown): point is [unknown, unknown] {
+  return Array.isArray(point) && point.length >= 2;
+}
+
 function openThaiTextWords(lines: unknown): PdfWord[] {
   if (!Array.isArray(lines)) return [];
-  return lines.flatMap((line: any) => {
-    if (!line || typeof line.text !== "string" || !Array.isArray(line.box)) return [];
-    const points = line.box.filter((point: unknown) => Array.isArray(point) && point.length >= 2);
+  return lines.flatMap((rawLine: unknown) => {
+    if (!rawLine || typeof rawLine !== "object") return [];
+    const line = rawLine as OpenThaiLineToken;
+    if (typeof line.text !== "string" || !Array.isArray(line.box)) return [];
+    const points = line.box.filter(isBoxPoint);
     if (!points.length) return [];
-    const xs = points.map((point: number[]) => Number(point[0]));
-    const ys = points.map((point: number[]) => Number(point[1]));
+    const xs = points.map((point) => Number(point[0]));
+    const ys = points.map((point) => Number(point[1]));
     const bounds = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
     const tokens = Array.isArray(line.words) ? line.words : [];
-    const positioned = tokens.flatMap((word: any) => {
+    const positioned = tokens.flatMap((rawWord: unknown) => {
+      if (!rawWord || typeof rawWord !== "object") return [];
+      const word = rawWord as OpenThaiWordToken;
       if (typeof word.text !== "string" || !Array.isArray(word.box) || !word.box.length) return [];
-      const wordPoints = word.box.filter((point: unknown) => Array.isArray(point) && point.length >= 2);
-      const wx = wordPoints.map((point: number[]) => Number(point[0]));
-      const wy = wordPoints.map((point: number[]) => Number(point[1]));
+      const wordPoints = word.box.filter(isBoxPoint);
+      if (!wordPoints.length) return [];
+      const wx = wordPoints.map((point) => Number(point[0]));
+      const wy = wordPoints.map((point) => Number(point[1]));
       return [{ text: word.text, confidence: typeof word.confidence === "number" ? word.confidence * 100 : null,
         x0: Math.min(...wx), y0: Math.min(...wy), x1: Math.max(...wx), y1: Math.max(...wy), source: "OCR" as const }];
     });
