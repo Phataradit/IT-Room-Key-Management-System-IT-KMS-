@@ -148,6 +148,17 @@ model AuthSession {
   @@index([userId, revokedAt, expiresAt])
 }
 
+model LoginAttempt {
+  id         String   @id @default(cuid())
+  identifier String
+  ipAddress  String?
+  success    Boolean
+  createdAt  DateTime @default(now())
+
+  @@index([identifier, createdAt])
+  @@index([ipAddress, createdAt])
+}
+
 model Room {
   id            String              @id @default(cuid())
   roomCode      String              @unique

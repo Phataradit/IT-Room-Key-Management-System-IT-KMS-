@@ -9,6 +9,11 @@ import {
   extractRequestMeta,
   recordAuthAuditEvent,
 } from "@/lib/audit/auth-events";
+import {
+  getLoginDelayMs,
+  recordLoginAttempt,
+  sleep,
+} from "@/lib/auth/login-delay";
 
 const authSessionMaxAge = 30 * 24 * 60 * 60;
 
@@ -45,6 +50,11 @@ export const authOptions: NextAuthOptions = {
         }
 
         const identifier = parsed.data.username.toLowerCase();
+
+        const delayMs = await getLoginDelayMs(identifier, ipAddress);
+        if (delayMs > 0) {
+          await sleep(delayMs);
+        }
 
         // Step 2: Look up user in database
         let user;
@@ -85,12 +95,15 @@ export const authOptions: NextAuthOptions = {
         // Step 3: Check user existence
         if (!user) {
           console.warn("[auth] Login failed: account not found");
-          await recordAuthAuditEvent({
-            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
-            newValue: { identifier, reason: "NOT_FOUND" },
-            ipAddress,
-            userAgent,
-          });
+          await Promise.all([
+            recordLoginAttempt({ identifier, ipAddress, success: false }),
+            recordAuthAuditEvent({
+              action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+              newValue: { identifier, reason: "NOT_FOUND" },
+              ipAddress,
+              userAgent,
+            }),
+          ]);
           throw new Error("AccountNotFound");
         }
 
@@ -98,17 +111,20 @@ export const authOptions: NextAuthOptions = {
         if (user.status !== "ACTIVE") {
           console.warn(`[auth] Login failed: account status "${user.status}"`);
           const isSuspended = user.status === "SUSPENDED";
-          await recordAuthAuditEvent({
-            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
-            userId: user.id,
-            entityId: user.id,
-            newValue: {
-              identifier,
-              reason: isSuspended ? "SUSPENDED" : "INACTIVE",
-            },
-            ipAddress,
-            userAgent,
-          });
+          await Promise.all([
+            recordLoginAttempt({ identifier, ipAddress, success: false }),
+            recordAuthAuditEvent({
+              action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+              userId: user.id,
+              entityId: user.id,
+              newValue: {
+                identifier,
+                reason: isSuspended ? "SUSPENDED" : "INACTIVE",
+              },
+              ipAddress,
+              userAgent,
+            }),
+          ]);
           throw new Error(isSuspended ? "AccountSuspended" : "AccountInactive");
         }
 
@@ -124,27 +140,33 @@ export const authOptions: NextAuthOptions = {
             "[auth] Password verification error (possible hash format issue):",
             error instanceof Error ? error.message : String(error)
           );
-          await recordAuthAuditEvent({
-            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
-            userId: user.id,
-            entityId: user.id,
-            newValue: { identifier, reason: "INVALID_PASSWORD" },
-            ipAddress,
-            userAgent,
-          });
+          await Promise.all([
+            recordLoginAttempt({ identifier, ipAddress, success: false }),
+            recordAuthAuditEvent({
+              action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+              userId: user.id,
+              entityId: user.id,
+              newValue: { identifier, reason: "INVALID_PASSWORD" },
+              ipAddress,
+              userAgent,
+            }),
+          ]);
           throw new Error("InvalidPassword");
         }
 
         if (!passwordMatch) {
           console.warn("[auth] Login failed: invalid password");
-          await recordAuthAuditEvent({
-            action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
-            userId: user.id,
-            entityId: user.id,
-            newValue: { identifier, reason: "INVALID_PASSWORD" },
-            ipAddress,
-            userAgent,
-          });
+          await Promise.all([
+            recordLoginAttempt({ identifier, ipAddress, success: false }),
+            recordAuthAuditEvent({
+              action: AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+              userId: user.id,
+              entityId: user.id,
+              newValue: { identifier, reason: "INVALID_PASSWORD" },
+              ipAddress,
+              userAgent,
+            }),
+          ]);
           throw new Error("InvalidPassword");
         }
 
@@ -162,14 +184,17 @@ export const authOptions: NextAuthOptions = {
           );
         }
 
-        await recordAuthAuditEvent({
-          action: AUTH_AUDIT_ACTIONS.LOGIN_SUCCESS,
-          userId: user.id,
-          entityId: user.id,
-          newValue: { role: user.role },
-          ipAddress,
-          userAgent,
-        });
+        await Promise.all([
+          recordLoginAttempt({ identifier, ipAddress, success: true }),
+          recordAuthAuditEvent({
+            action: AUTH_AUDIT_ACTIONS.LOGIN_SUCCESS,
+            userId: user.id,
+            entityId: user.id,
+            newValue: { role: user.role },
+            ipAddress,
+            userAgent,
+          }),
+        ]);
 
         console.info(`[auth] Login successful (role: ${user.role})`);
 
