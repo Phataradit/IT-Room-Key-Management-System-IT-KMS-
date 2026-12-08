@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { EyeInvisibleOutlined, EyeOutlined, WarningOutlined } from "@ant-design/icons";
 import { getSession, signIn } from "next-auth/react";
 import { AccessibilityControls } from "@/components/layout/accessibility-controls";
@@ -59,11 +58,9 @@ function mapLoginError(errorCode?: string | null, status?: number): LoginErrorMa
 
 export function LoginForm({
   logoutStatus,
-  resetSuccess = false,
   callbackUrl = null,
 }: {
   logoutStatus: LogoutStatus;
-  resetSuccess?: boolean;
   callbackUrl?: string | null;
 }) {
   const [username, setUsername] = useState("");
@@ -220,11 +217,6 @@ export function LoginForm({
             <h2>เข้าสู่ระบบ</h2>
             <p>กรอกบัญชีผู้ใช้เพื่อดำเนินการต่อ</p>
           </div>
-          {resetSuccess && (
-            <p className="login-success" role="status">
-              ตั้งรหัสผ่านใหม่เรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่
-            </p>
-          )}
           {logoutStatus === "success" && (
             <p className="login-success" role="status">ออกจากระบบเรียบร้อยแล้ว</p>
           )}
@@ -287,20 +279,15 @@ export function LoginForm({
                   </p>
                 )}
               </div>
-              <div className="login-options-row">
-                <label className="login-remember" htmlFor="remember-username">
-                  <input
-                    id="remember-username"
-                    type="checkbox"
-                    checked={rememberUsername}
-                    onChange={(event) => handleRememberChange(event.target.checked)}
-                  />
-                  <span>จดจำชื่อผู้ใช้</span>
-                </label>
-                <Link href="/forgot-password" className="login-forgot-link">
-                  ลืมรหัสผ่าน?
-                </Link>
-              </div>
+              <label className="login-remember" htmlFor="remember-username">
+                <input
+                  id="remember-username"
+                  type="checkbox"
+                  checked={rememberUsername}
+                  onChange={(event) => handleRememberChange(event.target.checked)}
+                />
+                <span>จดจำชื่อผู้ใช้</span>
+              </label>
               {error && <p className="login-error" role="alert">{error}</p>}
               <button
                 type="submit"

@@ -4935,43 +4935,6 @@ html[data-theme="dark"] .temp-password-box {
   background: var(--surface-subtle);
 }
 
-.login-options-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 12px;
-}
-
-.login-options-row .login-remember {
-  margin: 0;
-}
-
-.login-forgot-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: #2363c8;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.login-forgot-link:hover {
-  text-decoration: underline;
-}
-
-.auth-back-link-wrap {
-  margin-top: 16px;
-  display: flex;
-  justify-content: center;
-}
-
-html[data-theme="dark"] .login-forgot-link {
-  color: #93c5fd;
-}
-
 @media print {
   html,
   html[data-font-scale] {

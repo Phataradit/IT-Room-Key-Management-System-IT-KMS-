@@ -35,13 +35,5 @@ export default async function LoginPage({
       ? query.logout
       : null;
 
-  const resetSuccess = query.reset === "success";
-
-  return (
-    <LoginForm
-      logoutStatus={logoutStatus}
-      resetSuccess={resetSuccess}
-      callbackUrl={callbackUrl}
-    />
-  );
+  return <LoginForm logoutStatus={logoutStatus} callbackUrl={callbackUrl} />;
 }
