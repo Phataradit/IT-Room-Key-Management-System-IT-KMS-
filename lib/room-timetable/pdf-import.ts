@@ -7,7 +7,6 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createWorker, PSM, type Worker } from "tesseract.js";
 import { DayOfWeek } from "@prisma/client";
 import { parseCourseCatalogRow } from "./course-catalog.mjs";
-import { teacherFromOpenThaiMarkdown } from "./openthai-markdown.mjs";
 
 const maximumUploadBytes = Number(process.env.NEXT_PUBLIC_ROOM_SCHEDULE_IMPORT_MAX_BYTES ?? 25 * 1024 * 1024);
 const maximumPages = Number(process.env.NEXT_PUBLIC_ROOM_SCHEDULE_IMPORT_MAX_PAGES ?? 100);
@@ -76,7 +75,6 @@ type PageExtraction = {
   page: number;
   width: number;
   height: number;
-  markdown: string;
   openThaiTextLineCount: number;
   textSource: "PDF_TEXT" | "OCR";
   gridDetected: boolean;
@@ -648,7 +646,6 @@ function makePageCells(
   roomSource: RoomSchedulePdfPreviewRow["roomSource"],
   page: number,
   catalogWords: PdfWord[] = words,
-  markdown = "",
   teacherOcrWords: PdfWord[] = [],
 ): { cells: RoomSchedulePdfCell[]; rows: RoomSchedulePdfPreviewRow[]; courseCatalog: CourseCatalogEntry[] } {
   const cells: RoomSchedulePdfCell[] = [];
@@ -749,8 +746,7 @@ function makePageCells(
       const ocrTeacherLine = ocrLines.slice(ocrGroupLineIndex + 1)
         .map((line) => line.trim())
         .find((line) => /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
-      const markdownTeacher = teacherFromOpenThaiMarkdown(markdown, courseCode, groupCode);
-      const teacherName = ocrTeacherLine ?? markdownTeacher ?? teacherLine;
+      const teacherName = ocrTeacherLine ?? teacherLine;
       const catalogEntry = courseCode ? courseCatalog.find((entry) => entry.courseCode === courseCode) : null;
       rows.push({
       sourcePage: page,
@@ -874,10 +870,8 @@ export async function inspectRoomSchedulePdf(
           viewport,
         }).promise;
         const grid = detectGrid(canvas);
-        let markdown = "";
         let textOcrWords: PdfWord[] = [];
         const textUrl = process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_URL ?? "http://127.0.0.1:8765/text";
-        const markdownUrl = process.env.ROOM_SCHEDULE_OPENTHAI_MARKDOWN_URL ?? textUrl.replace(/\/text\/?$/, "/parse");
         let textOcrError: unknown = null;
         if (grid) {
           try {
@@ -893,27 +887,9 @@ export async function inspectRoomSchedulePdf(
             if (!textOcrWords.length) throw new Error("OpenThai OCR Text returned no positioned text lines");
           } catch (error) {
             textOcrError = error;
-            console.warn("OpenThai OCR Text unavailable; trying Markdown fallback.", error);
+            console.warn("OpenThai OCR Text unavailable; falling back to PDF text and Tesseract OCR.", error);
           }
-          if (!textOcrWords.length) {
-            try {
-              const response = await fetch(markdownUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ image: canvas.toBuffer("image/png").toString("base64") }),
-                signal: AbortSignal.timeout(270_000),
-              });
-              if (!response.ok) throw new Error(`OpenThai OCR Markdown returned ${response.status}`);
-              const parsed = await response.json() as { markdown?: string; lines?: unknown[] };
-              markdown = typeof parsed.markdown === "string" ? parsed.markdown : "";
-              if (!markdown && parsed.lines) textOcrWords = openThaiTextWords(parsed.lines);
-            } catch (error) {
-              console.warn("OpenThai OCR Markdown unavailable; using local fallback OCR.", error);
-            }
-          }
-          if (!textOcrWords.length && !markdown
-            && (process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_REQUIRED === "1"
-              || process.env.ROOM_SCHEDULE_OPENTHAI_MARKDOWN_REQUIRED === "1")) {
+          if (!textOcrWords.length && process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_REQUIRED === "1") {
             throw textOcrError instanceof Error
               ? textOcrError
               : new Error("OpenThai OCR Text is required for schedule imports but returned no text");
@@ -972,7 +948,6 @@ export async function inspectRoomSchedulePdf(
             page: pageNumber,
             width: canvas.width,
             height: canvas.height,
-          markdown,
           openThaiTextLineCount: textOcrWords.length,
             textSource: roomSource,
             gridDetected: false,
@@ -1012,7 +987,6 @@ export async function inspectRoomSchedulePdf(
           detectedRoom.source,
           pageNumber,
           courseCatalogWords ?? extractionWords,
-          markdown,
           textOcrWords,
         );
         if (extracted.rows.some((row) => !row.startTime || !row.endTime)) {
@@ -1037,7 +1011,6 @@ export async function inspectRoomSchedulePdf(
           page: pageNumber,
           width: canvas.width,
           height: canvas.height,
-          markdown,
           openThaiTextLineCount: textOcrWords.length,
           textSource: roomSource ?? "PDF_TEXT",
           gridDetected: true,

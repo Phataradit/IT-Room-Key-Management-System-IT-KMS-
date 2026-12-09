@@ -116,20 +116,18 @@ WHERE "status" IN ('PENDING', 'BORROWED', 'OVERDUE');
 Prisma schema DSL ใน Prisma 6 ยังไม่รองรับ partial index นี้โดยตรง จึงคง constraint ไว้ใน SQL migration
 # OpenThai OCR for schedule imports
 
-The room schedule PDF preview uses local OpenThai OCR Text 2.2.1 first to read
-Thai and English lines, including teacher names. OCR Markdown 2.2.2 remains an
-optional fallback when Text cannot return positioned text. Start the bridge
-from the sibling `openthai-ocr` folder before importing schedules:
+The room schedule PDF preview reads embedded PDF text and uses local OpenThai
+OCR Text 2.2.1 to read Thai and English lines, including teacher names. If Text
+OCR is unavailable, the importer falls back to the PDF text layer and Tesseract
+OCR. Start the Text bridge from the `IT` folder before importing schedules:
 
 ```powershell
-.\run-markdown.ps1
+.\openthai-ocr\.venv\Scripts\python.exe .\it-kms\scripts\ocr-text-server.py
 ```
 
-OCR Text runs on the CPU and is the primary engine. OCR Markdown loads only if
-the importer requests its fallback endpoint; it needs a supported GPU for good
-speed and can also run on the CPU. The bridge binds to loopback only, so pages
-stay on this computer. Configure `ROOM_SCHEDULE_OPENTHAI_TEXT_URL` if the Text
-endpoint runs at another local URL. Set
+The bridge binds to loopback on port 8765. Configure
+`ROOM_SCHEDULE_OPENTHAI_TEXT_URL` if the Text endpoint runs at another URL. On
+Vercel, `127.0.0.1` points to the API runtime, not the user's computer. Set
 `ROOM_SCHEDULE_OPENTHAI_TEXT_REQUIRED=1` to fail the preview if OpenThai Text is
-unavailable. The PDF text layer and Tesseract remain fallback sources.
+unavailable.
 
