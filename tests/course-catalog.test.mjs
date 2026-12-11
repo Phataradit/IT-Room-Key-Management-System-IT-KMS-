@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCourseCatalogRow } from "../lib/room-timetable/course-catalog.mjs";
+import { parseCourseCatalogRow, resolveCellCourseCode } from "../lib/room-timetable/course-catalog.mjs";
 import { normalizeCourseCode } from "../lib/courses/course-code.mjs";
 import { applyDatabaseCourseNamesToPreview, getPreviewCourseCodes } from "../lib/courses/pdf-preview.mjs";
 import { prepareTeacherImportFields, requiresTeacherConfirmation } from "../lib/room-timetable/teacher-review.mjs";
@@ -168,4 +168,33 @@ test("unconfirmed OCR teacher candidates remain a review warning without blockin
     teacherName: null,
     teacherNameConfirmed: false,
   }), false);
+});
+
+test("resolveCellCourseCode handles exact, Thai-digit, missing-dash, and separator variants", () => {
+  const pageCourseCodes = ["00000-0000", "21910-1001", "21910-1002", "31910-0001"];
+  const knownCourseCodes = initialCourses.map((course) => course.courseCode);
+
+  assert.equal(resolveCellCourseCode("21910-1002\nคธ.201\nรวิวรรณ", { pageCourseCodes, knownCourseCodes }), "21910-1002");
+  assert.equal(resolveCellCourseCode("๐๐๐๐๐-๐๐๐๐\nคธ.202", { pageCourseCodes, knownCourseCodes }), "00000-0000");
+  assert.equal(resolveCellCourseCode("219101002\nคธ.201", { pageCourseCodes, knownCourseCodes }), "21910-1002");
+  assert.equal(resolveCellCourseCode("000000000\nรวิวรรณ,อนุพัช", { pageCourseCodes, knownCourseCodes }), "00000-0000");
+  assert.equal(resolveCellCourseCode("21910.1002\nคธ.201", { pageCourseCodes, knownCourseCodes }), "21910-1002");
+  assert.equal(resolveCellCourseCode("00000_0000\nรวิวรรณ", { pageCourseCodes, knownCourseCodes }), "00000-0000");
+});
+
+test("resolveCellCourseCode corrects OCR character confusions and unique catalog fuzzy matches", () => {
+  const pageCourseCodes = ["00000-0000", "21910-1001", "21910-1002", "31910-0001"];
+  const knownCourseCodes = initialCourses.map((course) => course.courseCode);
+
+  assert.equal(resolveCellCourseCode("OOOOO-OOOO\nคธ.202", { pageCourseCodes, knownCourseCodes }), "00000-0000");
+  assert.equal(resolveCellCourseCode("2l91O-1002\nคธ.201", { pageCourseCodes, knownCourseCodes }), "21910-1002");
+  // Missing digit in narrow cell resolved uniquely against page header catalog
+  assert.equal(resolveCellCourseCode("21910-102\nคธ.201\nรวิวรรณ", { pageCourseCodes, knownCourseCodes }), "21910-1002");
+  assert.equal(resolveCellCourseCode("0000-0000\nรวิวรรณ,อนุพัช", { pageCourseCodes, knownCourseCodes }), "00000-0000");
+  // Unique single-digit typo against 37 known courses (31600-0092 is distance 1 only from 31600-0002)
+  assert.equal(resolveCellCourseCode("31600-0092\nภาณุพงศ์", { pageCourseCodes: [], knownCourseCodes }), "31600-0002");
+  // Ambiguous distance-1 incomplete match between 21910-1001 and 21910-1002 must not guess
+  assert.equal(resolveCellCourseCode("21910-100\nคธ.201", { pageCourseCodes: ["21910-1001", "21910-1002"], knownCourseCodes }), null);
+  // Valid 5-4 code not in catalog is still preserved
+  assert.equal(resolveCellCourseCode("99999-9999\nคธ.201", { pageCourseCodes, knownCourseCodes }), "99999-9999");
 });

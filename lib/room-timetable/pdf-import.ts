@@ -5,7 +5,8 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 // @ts-expect-error pdfjs-dist does not ship TypeScript declarations for pdf.worker.mjs
 import * as pdfjsWorker from "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { DayOfWeek } from "@prisma/client";
-import { parseCourseCatalogRow } from "./course-catalog.mjs";
+import { initialCourses } from "@/prisma/course-catalog.mjs";
+import { parseCourseCatalogRow, resolveCellCourseCode } from "./course-catalog.mjs";
 import { extractPeriodTimes } from "./period-times.mjs";
 
 const globalWithPdfWorker = globalThis as typeof globalThis & { pdfjsWorker?: unknown };
@@ -159,8 +160,25 @@ function compact(value: string) {
  * canonical representation so the code in a timetable cell can be matched
  * reliably with the course catalogue elsewhere in the same PDF.
  */
-function courseCodeFromText(value: string) {
-  return parseCourseCatalogRow(value)?.courseCode ?? null;
+const knownCourseCodes = initialCourses.map((course) => course.courseCode);
+const knownCourseCodeSet = new Set(knownCourseCodes);
+const maxCropReOcrPerPage = 12;
+
+function extractGroupCodeFromLines(lines: string[]): string | null {
+  const rawGroupCode = lines
+    .filter((line) => !/\d{5}\s*[-–—_.~:]\s*\d{4}/.test(normalizeDigits(line)))
+    .map((line) => normalizeDigits(line).replace(/\s+/g, "").match(/(?:[\u0E01-\u0E59A-Za-z]{1,8}\.?|\.?)\d{1,3}/u)?.[0] ?? null)
+    .find(Boolean) ?? null;
+  return rawGroupCode?.replace(/^\./, "") ?? null;
+}
+
+function extractTeacherNameFromLines(lines: string[], groupCode: string | null): string | null {
+  const groupLineIndex = groupCode
+    ? lines.findIndex((line) => normalizeDigits(line).replace(/\s+/g, "").includes(groupCode))
+    : -1;
+  return lines.slice(groupLineIndex + 1)
+    .map((line) => line.trim())
+    .find((line) => /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
 }
 
 function normalizeWord(word: PdfWord, width: number, height: number): NormalizedPdfWord {
@@ -508,6 +526,7 @@ function makePageCells(
   const cells: RoomSchedulePdfCell[] = [];
   const rows: RoomSchedulePdfPreviewRow[] = [];
   const courseCatalog = extractCourseCatalog(catalogWords, grid);
+  const pageCourseCodes = courseCatalog.map((entry) => entry.courseCode);
   const detectedDays = Array.from({ length: 7 }, (_, dayIndex) =>
     findDayLabel(words, grid.xBoundaries[0], grid.yBoundaries[dayIndex], grid.yBoundaries[dayIndex + 1], grid.height));
   const hasDetectedDay = detectedDays.some(Boolean);
@@ -577,32 +596,20 @@ function makePageCells(
       cells.push(cell);
       if (cell.empty) continue;
 
-      const courseCode = courseCodeFromText(sourceCellText);
-      const rawGroupCode = sourceLines
-        .filter((line) => !/\d{5}-\d{4}/.test(normalizeDigits(line)))
-        .map((line) => normalizeDigits(line).replace(/\s+/g, "").match(/(?:[ก-๙A-Za-z]{1,8}\.|\.?)\d{1,3}/u)?.[0] ?? null)
-        .find(Boolean) ?? null;
-      const groupCode = rawGroupCode?.replace(/^\./, "") ?? null;
-      const groupLineIndex = rawGroupCode ? sourceLines.findIndex((line) => normalizeDigits(line).replace(/\s+/g, "").includes(rawGroupCode)) : -1;
-      const teacherLine = sourceLines.slice(groupLineIndex + 1)
-        .map((line) => line.trim())
-        .find((line) => /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
       const ocrCellWords = teacherOcrWords.filter((word) => {
         const centerX = (word.x0 + word.x1) / 2;
         const centerY = (word.y0 + word.y1) / 2;
         return centerX >= left.x && centerX <= right.x && centerY >= top + 2 && centerY <= bottom - 2;
       });
       const ocrLines = groupWordsIntoLines(ocrCellWords, grid.height);
-      const ocrGroupCode = ocrLines
-        .filter((line) => !/\d{5}-\d{4}/.test(normalizeDigits(line)))
-        .map((line) => normalizeDigits(line).replace(/\s+/g, "").match(/(?:[\u0E01-\u0E59A-Za-z]{1,8}\.?|\.?)\d{1,3}/u)?.[0] ?? null)
-        .find(Boolean) ?? null;
-      const ocrGroupLineIndex = ocrGroupCode
-        ? ocrLines.findIndex((line) => normalizeDigits(line).replace(/\s+/g, "").includes(ocrGroupCode))
-        : -1;
-      const ocrTeacherLine = ocrLines.slice(ocrGroupLineIndex + 1)
-        .map((line) => line.trim())
-        .find((line) => /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
+      const courseCode =
+        resolveCellCourseCode(sourceCellText, { pageCourseCodes, knownCourseCodes }) ??
+        resolveCellCourseCode(ocrLines.join("\n"), { pageCourseCodes, knownCourseCodes });
+      const sourceGroupCode = extractGroupCodeFromLines(sourceLines);
+      const teacherLine = extractTeacherNameFromLines(sourceLines, sourceGroupCode);
+      const ocrGroupCode = extractGroupCodeFromLines(ocrLines);
+      const ocrTeacherLine = extractTeacherNameFromLines(ocrLines, ocrGroupCode);
+      const groupCode = sourceGroupCode ?? ocrGroupCode;
       const teacherName = ocrTeacherLine ?? teacherLine;
       const catalogEntry = courseCode ? courseCatalog.find((entry) => entry.courseCode === courseCode) : null;
       rows.push({
@@ -669,6 +676,101 @@ function encodeCanvasForOcr(canvas: Canvas): string {
   return canvas.toBuffer("image/jpeg", 92).toString("base64");
 }
 
+async function requestOpenThaiText(
+  targetCanvas: Canvas,
+  openThaiConfig: { url: string; headers: Record<string, string> },
+  timeoutMs = 90_000,
+): Promise<PdfWord[]> {
+  let response: Response;
+  try {
+    response = await fetch(openThaiConfig.url, {
+      method: "POST",
+      headers: openThaiConfig.headers,
+      body: JSON.stringify({ image: encodeCanvasForOcr(targetCanvas) }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "ไม่ทราบสาเหตุ";
+    throw new Error(`ไม่สามารถเชื่อมต่อบริการ OpenThai OCR Text ได้: ${detail}`);
+  }
+  if (!response.ok) {
+    throw new Error(`บริการ OpenThai OCR Text ตอบกลับสถานะ ${response.status}`);
+  }
+  const parsed = await response.json() as { lines?: unknown[] };
+  return openThaiTextWords(parsed.lines);
+}
+
+async function recoverMissingCellCourseCodes(
+  canvas: Canvas,
+  extracted: ReturnType<typeof makePageCells>,
+  openThaiConfig: { url: string; headers: Record<string, string> },
+): Promise<void> {
+  const pageCourseCodes = extracted.courseCatalog.map((entry) => entry.courseCode);
+  const pageCourseSet = new Set(pageCourseCodes);
+  const candidates = extracted.rows
+    .filter((row) => !row.courseCode || (!knownCourseCodeSet.has(row.courseCode) && !pageCourseSet.has(row.courseCode)))
+    .slice(0, maxCropReOcrPerPage);
+  if (!candidates.length) return;
+
+  const cellByKey = new Map(extracted.cells.map((cell) => [cell.sourceCellKey, cell]));
+  const catalogByCode = new Map(extracted.courseCatalog.map((entry) => [entry.courseCode, entry]));
+
+  for (const row of candidates) {
+    const cropX = Math.max(0, Math.round(row.sourceBounds.x * canvas.width) + 2);
+    const cropY = Math.max(0, Math.round(row.sourceBounds.y * canvas.height) + 2);
+    const cropW = Math.min(Math.max(1, Math.round(row.sourceBounds.width * canvas.width) - 4), canvas.width - cropX);
+    const cropH = Math.min(Math.max(1, Math.round(row.sourceBounds.height * canvas.height) - 4), canvas.height - cropY);
+    if (cropW < 10 || cropH < 10) continue;
+
+    const scale = 2.5;
+    const pad = 24;
+    const scaledW = Math.round(cropW * scale);
+    const scaledH = Math.round(cropH * scale);
+    const croppedCanvas = createCanvas(scaledW + pad * 2, scaledH + pad * 2);
+    const ctx = croppedCanvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, croppedCanvas.width, croppedCanvas.height);
+    ctx.drawImage(canvas, cropX, cropY, cropW, cropH, pad, pad, scaledW, scaledH);
+
+    try {
+      const cropWords = await requestOpenThaiText(croppedCanvas, openThaiConfig, 30_000);
+      if (!cropWords.length) continue;
+      const cropLines = groupWordsIntoLines(cropWords, croppedCanvas.height);
+      const cropText = cropLines.join("\n").trim();
+      const recoveredCode = resolveCellCourseCode(cropText, { pageCourseCodes, knownCourseCodes });
+      if (!recoveredCode) continue;
+
+      row.courseCode = recoveredCode;
+      row.sourceStructured.courseCode = recoveredCode;
+      const catalogSubject = catalogByCode.get(recoveredCode)?.subject ?? row.subject;
+      row.subject = catalogSubject;
+      row.sourceStructured.subject = catalogSubject;
+
+      if (!row.className) {
+        const recoveredGroup = extractGroupCodeFromLines(cropLines);
+        if (recoveredGroup) {
+          row.className = recoveredGroup;
+          row.sourceStructured.className = recoveredGroup;
+        }
+      }
+      if (!row.teacherNameCandidate) {
+        const recoveredTeacher = extractTeacherNameFromLines(cropLines, row.className);
+        if (recoveredTeacher) {
+          row.teacherNameCandidate = recoveredTeacher;
+          row.sourceStructured.teacherName = recoveredTeacher;
+        }
+      }
+
+      const cell = cellByKey.get(row.sourceCellKey);
+      if (cell && cropText.length > cell.sourceCellText.length) {
+        cell.sourceCellText = cropText;
+      }
+    } catch (error) {
+      console.warn(`Cell-crop OpenThai OCR failed for page ${row.sourcePage} (${row.sourceCellKey}):`, error);
+    }
+  }
+}
+
 export async function inspectRoomSchedulePdf(
   bytes: Uint8Array,
   fileName: string,
@@ -728,23 +830,7 @@ export async function inspectRoomSchedulePdf(
         const grid = detectGrid(canvas);
         let textOcrWords: PdfWord[] = [];
         if (grid) {
-          let response: Response;
-          try {
-            response = await fetch(openThaiConfig.url, {
-              method: "POST",
-              headers: openThaiConfig.headers,
-              body: JSON.stringify({ image: encodeCanvasForOcr(canvas) }),
-              signal: AbortSignal.timeout(90_000),
-            });
-          } catch (error) {
-            const detail = error instanceof Error ? error.message : "ไม่ทราบสาเหตุ";
-            throw new Error(`ไม่สามารถเชื่อมต่อบริการ OpenThai OCR Text ได้: ${detail}`);
-          }
-          if (!response.ok) {
-            throw new Error(`บริการ OpenThai OCR Text ตอบกลับสถานะ ${response.status}`);
-          }
-          const parsed = await response.json() as { lines?: unknown[] };
-          textOcrWords = openThaiTextWords(parsed.lines);
+          textOcrWords = await requestOpenThaiText(canvas, openThaiConfig);
           if (!textOcrWords.length) {
             throw new Error("บริการ OpenThai OCR Text ไม่พบข้อความบนหน้าตารางนี้");
           }
@@ -809,6 +895,7 @@ export async function inspectRoomSchedulePdf(
           extractionWords,
           textOcrWords,
         );
+        await recoverMissingCellCourseCodes(canvas, extracted, openThaiConfig);
         if (extracted.rows.some((row) => !row.startTime || !row.endTime)) {
           pageWarnings.push({ page: pageNumber, message: "อ่านช่วงเวลาของบางรายการไม่ได้ กรุณาตรวจและแก้เวลาแต่ละรายการก่อนนำเข้า" });
         }
