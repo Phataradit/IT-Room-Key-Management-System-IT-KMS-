@@ -6,6 +6,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import * as pdfjsWorker from "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { DayOfWeek } from "@prisma/client";
 import { parseCourseCatalogRow } from "./course-catalog.mjs";
+import { extractPeriodTimes } from "./period-times.mjs";
 
 const globalWithPdfWorker = globalThis as typeof globalThis & { pdfjsWorker?: unknown };
 globalWithPdfWorker.pdfjsWorker ??= pdfjsWorker;
@@ -382,56 +383,6 @@ function readHeaderValue(words: PdfWord[], grid: NonNullable<ReturnType<typeof d
     academicYear: semesterMatch?.[2] ?? null,
     building: buildingMatch?.[1] ?? null,
   };
-}
-
-function getPeriodTimes(words: PdfWord[], grid: NonNullable<ReturnType<typeof detectGrid>>) {
-  const headerWords = words.filter((word) => {
-    const y = (word.y0 + word.y1) / 2;
-    return y >= grid.height * 0.34 && y < grid.yBoundaries[0];
-  });
-  const timeMarks = headerWords.flatMap((word) => {
-    const normalized = normalizeDigits(word.text);
-    return [...normalized.matchAll(
-      /(?:^|[^\d])(\d{1,2})[:.](\d{2})(?!\d)|(?<!\d)(\d{1,2})(\d{2})\3\4(?!\d)|(?<!\d)(\d{3,4})(?!\d)/g,
-    )]
-      .flatMap((match) => {
-        const compactTime = match[5];
-        const hour = match[3] ?? (compactTime ? compactTime.slice(0, -2) : match[1]);
-        const minute = match[4] ?? (compactTime ? compactTime.slice(-2) : match[2]);
-        if (Number(hour) >= 24 || Number(minute) >= 60 || Number(minute) % 15 !== 0) return [];
-        const textIndex = match.index ?? 0;
-        const matchLength = match[0].length;
-        const x = word.x0 + ((textIndex + matchLength / 2) / normalized.length) * (word.x1 - word.x0);
-        return [{ time: `${hour.padStart(2, "0")}:${minute}`, x }];
-      });
-  });
-  const separators = headerWords.flatMap((word) => {
-    if (!/^[-–—]+$/.test(word.text.trim())) return [];
-    return [{ x: (word.x0 + word.x1) / 2 }];
-  });
-  const periods: Array<{ startTime: string; endTime: string } | null> = Array(grid.xBoundaries.length - 1).fill(null);
-  for (const separator of separators) {
-    const beforeCandidates = timeMarks
-      .filter((mark) => mark.x < separator.x)
-      .sort((first, second) => second.x - first.x);
-    const afterCandidates = timeMarks
-      .filter((mark) => mark.x > separator.x)
-      .sort((first, second) => first.x - second.x);
-    const before = beforeCandidates.find((candidate) =>
-      afterCandidates.some((after) => candidate.time < after.time));
-    const after = before
-      ? afterCandidates.find((candidate) => before.time < candidate.time)
-      : undefined;
-    if (!before || !after || before.time >= after.time) continue;
-    const periodIndex = grid.xBoundaries.findIndex((left, index) =>
-      index < grid.xBoundaries.length - 1
-      && separator.x >= left
-      && separator.x <= grid.xBoundaries[index + 1]);
-    if (periodIndex >= 0 && periodIndex < periods.length) {
-      periods[periodIndex] = { startTime: before.time, endTime: after.time };
-    }
-  }
-  return periods;
 }
 
 function extractCourseCatalog(words: PdfWord[], grid: NonNullable<ReturnType<typeof detectGrid>>) {
@@ -846,7 +797,7 @@ export async function inspectRoomSchedulePdf(
           : { value: findRoomCode(extractionWords, grid.width, grid.height), source: roomSource };
         const header = readHeaderValue(extractionWords, grid);
         if (detectedRoom.value) header.building = detectedRoom.value[0];
-        const periods = getPeriodTimes(words, grid);
+        const periods = extractPeriodTimes(words, grid);
         const extracted = makePageCells(
           extractionWords,
           grid,
