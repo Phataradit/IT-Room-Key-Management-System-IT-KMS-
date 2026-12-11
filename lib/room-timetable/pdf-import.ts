@@ -710,6 +710,14 @@ function resolveOpenThaiTextConfig(): { url: string; headers: Record<string, str
   return { url, headers };
 }
 
+function encodeCanvasForOcr(canvas: Canvas): string {
+  const png = canvas.toBuffer("image/png");
+  if (png.byteLength <= 2_800_000) {
+    return png.toString("base64");
+  }
+  return canvas.toBuffer("image/jpeg", 92).toString("base64");
+}
+
 export async function inspectRoomSchedulePdf(
   bytes: Uint8Array,
   fileName: string,
@@ -774,7 +782,7 @@ export async function inspectRoomSchedulePdf(
             response = await fetch(openThaiConfig.url, {
               method: "POST",
               headers: openThaiConfig.headers,
-              body: JSON.stringify({ image: canvas.toBuffer("image/png").toString("base64") }),
+              body: JSON.stringify({ image: encodeCanvasForOcr(canvas) }),
               signal: AbortSignal.timeout(90_000),
             });
           } catch (error) {
