@@ -17,6 +17,39 @@ import {
 
 const authSessionMaxAge = 30 * 24 * 60 * 60;
 
+// Allow session cookies inside IDE embedded previews (cross-site localhost iframes) in dev only.
+const devCookies: NextAuthOptions["cookies"] =
+  process.env.NODE_ENV === "development"
+    ? {
+        sessionToken: {
+          name: "next-auth.session-token",
+          options: {
+            httpOnly: true,
+            sameSite: "none",
+            path: "/",
+            secure: true,
+          },
+        },
+        callbackUrl: {
+          name: "next-auth.callback-url",
+          options: {
+            sameSite: "none",
+            path: "/",
+            secure: true,
+          },
+        },
+        csrfToken: {
+          name: "next-auth.csrf-token",
+          options: {
+            httpOnly: true,
+            sameSite: "none",
+            path: "/",
+            secure: true,
+          },
+        },
+      }
+    : undefined;
+
 const credentialsSchema = z.object({
   username: z.string().trim().min(1).max(254),
   password: z.string().min(1).max(128),
@@ -25,6 +58,7 @@ const credentialsSchema = z.object({
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
   session: { strategy: "jwt", maxAge: authSessionMaxAge },
+  ...(devCookies ? { cookies: devCookies } : {}),
   pages: { signIn: "/login" },
   providers: [
     CredentialsProvider({

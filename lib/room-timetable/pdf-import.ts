@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { createCanvas, type Canvas } from "@napi-rs/canvas";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { createWorker, PSM, type Worker } from "tesseract.js";
+// @ts-expect-error pdfjs-dist does not ship TypeScript declarations for pdf.worker.mjs
+import * as pdfjsWorker from "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { DayOfWeek } from "@prisma/client";
 import { parseCourseCatalogRow } from "./course-catalog.mjs";
+
+const globalWithPdfWorker = globalThis as typeof globalThis & { pdfjsWorker?: unknown };
+globalWithPdfWorker.pdfjsWorker ??= pdfjsWorker;
 
 const maximumUploadBytes = Number(process.env.NEXT_PUBLIC_ROOM_SCHEDULE_IMPORT_MAX_BYTES ?? 25 * 1024 * 1024);
 const maximumPages = Number(process.env.NEXT_PUBLIC_ROOM_SCHEDULE_IMPORT_MAX_PAGES ?? 100);
@@ -274,24 +276,6 @@ function textItemsToWords(items: Array<{ str: string; transform: number[]; width
   });
 }
 
-function ocrWordsToWords(workerData: Awaited<ReturnType<Worker["recognize"]>>["data"]): PdfWord[] {
-  return workerData.blocks?.flatMap((block) =>
-    block.paragraphs.flatMap((paragraph) =>
-      paragraph.lines.flatMap((line) =>
-        line.words.map((word) => ({
-          text: word.text,
-          confidence: word.confidence,
-          x0: word.bbox.x0,
-          y0: word.bbox.y0,
-          x1: word.bbox.x1,
-          y1: word.bbox.y1,
-          source: "OCR",
-        })),
-      ),
-    ),
-  ) ?? [];
-}
-
 type OpenThaiWordToken = {
   text?: unknown;
   box?: unknown;
@@ -335,84 +319,6 @@ function openThaiTextWords(lines: unknown): PdfWord[] {
     return positioned.length ? positioned : [{ text: line.text, confidence: typeof line.confidence === "number" ? line.confidence * 100 : null,
       ...bounds, source: "OCR" as const }];
   });
-}
-
-async function recognizeCropWords(
-  worker: Worker,
-  canvas: Canvas,
-  crop: { x: number; y: number; width: number; height: number },
-): Promise<PdfWord[]> {
-  const scale = 2;
-  const croppedCanvas = createCanvas(Math.ceil(crop.width * scale), Math.ceil(crop.height * scale));
-  croppedCanvas.getContext("2d").drawImage(
-    canvas,
-    crop.x,
-    crop.y,
-    crop.width,
-    crop.height,
-    0,
-    0,
-    croppedCanvas.width,
-    croppedCanvas.height,
-  );
-  const recognized = await worker.recognize(croppedCanvas.toBuffer("image/png"), {}, { blocks: true });
-  return ocrWordsToWords(recognized.data).map((word) => ({
-    ...word,
-    x0: crop.x + word.x0 / scale,
-    y0: crop.y + word.y0 / scale,
-    x1: crop.x + word.x1 / scale,
-    y1: crop.y + word.y1 / scale,
-  }));
-}
-
-async function recognizeCourseCatalogWords(
-  worker: Worker,
-  canvas: Canvas,
-  grid: NonNullable<ReturnType<typeof detectGrid>>,
-) {
-  const left = Math.round(canvas.width * 0.27);
-  const right = Math.round(canvas.width * 0.97);
-  const firstY = Math.round(canvas.height * 0.04);
-  const lastY = Math.min(grid.yBoundaries[0] - 2, Math.round(canvas.height * 0.42));
-  const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-  const scores = Array.from({ length: Math.max(0, lastY - firstY) }, (_, index) => {
-    const y = firstY + index;
-    let score = 0;
-    for (let x = left; x < right; x += 1) {
-      const offset = (y * canvas.width + x) * 4;
-      if (Math.max(pixels[offset], pixels[offset + 1], pixels[offset + 2]) < 155) score += 1;
-    }
-    return score;
-  });
-  const rowBoundaries = groupPeaks(
-    scores,
-    Math.round((right - left) * 0.25),
-    Math.max(3, Math.round(canvas.height * 0.003)),
-  ).map(({ position }) => position + firstY);
-  const columns = [
-    { x: canvas.width * 0.27, width: canvas.width * 0.36 },
-    { x: canvas.width * 0.65, width: canvas.width * 0.32 },
-  ];
-  const words: PdfWord[] = [];
-  await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
-  try {
-    for (let index = 0; index < rowBoundaries.length - 1; index += 1) {
-      const top = rowBoundaries[index] + 2;
-      const height = rowBoundaries[index + 1] - rowBoundaries[index] - 4;
-      if (height < canvas.height * 0.018 || height > canvas.height * 0.06) continue;
-      for (const column of columns) {
-        words.push(...await recognizeCropWords(worker, canvas, {
-          x: column.x,
-          y: top,
-          width: column.width,
-          height,
-        }));
-      }
-    }
-  } finally {
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
-  }
-  return words;
 }
 
 function findDayLabel(words: PdfWord[], leftBoundary: number, top: number, bottom: number, height: number) {
@@ -790,26 +696,18 @@ function makePageCells(
   return { cells, rows, courseCatalog };
 }
 
-async function createLocalOcrWorker() {
-  const langDirectory = await mkdtemp(path.join(os.tmpdir(), "it-kms-tessdata-"));
-  try {
-    for (const language of ["eng", "tha"]) {
-      const packageDirectory = path.join(process.cwd(), "node_modules", "@tesseract.js-data", language);
-      await copyFile(
-        path.join(packageDirectory, "4.0.0", `${language}.traineddata.gz`),
-        path.join(langDirectory, `${language}.traineddata.gz`),
-      );
-    }
-    const worker = await createWorker("tha+eng", 1, {
-      langPath: langDirectory,
-      cacheMethod: "none",
-      logger: () => {},
-    });
-    return { worker, langDirectory };
-  } catch (error) {
-    await rm(langDirectory, { recursive: true, force: true });
-    throw error;
+function resolveOpenThaiTextConfig(): { url: string; headers: Record<string, string> } {
+  const configuredUrl = process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_URL?.trim();
+  if (!configuredUrl && process.env.VERCEL) {
+    throw new Error("ยังไม่ได้ตั้งค่า ROOM_SCHEDULE_OPENTHAI_TEXT_URL สำหรับบริการ OpenThai OCR Text บนเซิร์ฟเวอร์");
   }
+  const url = configuredUrl || "http://127.0.0.1:8765/text";
+  const apiKey = process.env.ROOM_SCHEDULE_OPENTHAI_API_KEY?.trim();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+  };
+  return { url, headers };
 }
 
 export async function inspectRoomSchedulePdf(
@@ -827,6 +725,7 @@ export async function inspectRoomSchedulePdf(
   if (bytes.byteLength < 8 || new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") {
     throw new Error("ไฟล์นี้ไม่ใช่ PDF ที่ถูกต้อง");
   }
+  const openThaiConfig = resolveOpenThaiTextConfig();
   const fileHash = createHash("sha256").update(bytes).digest("hex");
   const loadingTask = getDocument({
     data: bytes,
@@ -847,8 +746,6 @@ export async function inspectRoomSchedulePdf(
   const courseCatalog = new Map<string, CourseCatalogEntry>();
   const filenameCandidate = path.basename(fileName, path.extname(fileName)).match(/^\d{3}$/)?.[0] ?? null;
   const filenameRoomCode = filenameCandidate && knownRoomCodes.has(filenameCandidate) ? filenameCandidate : null;
-  let worker: Worker | null = null;
-  let tessdataDirectory: string | null = null;
   let successfulPages = 0;
 
   try {
@@ -871,28 +768,26 @@ export async function inspectRoomSchedulePdf(
         }).promise;
         const grid = detectGrid(canvas);
         let textOcrWords: PdfWord[] = [];
-        const textUrl = process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_URL ?? "http://127.0.0.1:8765/text";
-        let textOcrError: unknown = null;
         if (grid) {
+          let response: Response;
           try {
-            const response = await fetch(textUrl, {
+            response = await fetch(openThaiConfig.url, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: openThaiConfig.headers,
               body: JSON.stringify({ image: canvas.toBuffer("image/png").toString("base64") }),
               signal: AbortSignal.timeout(90_000),
             });
-            if (!response.ok) throw new Error(`OpenThai Text service returned ${response.status}`);
-            const parsed = await response.json() as { lines?: unknown[] };
-            textOcrWords = openThaiTextWords(parsed.lines);
-            if (!textOcrWords.length) throw new Error("OpenThai OCR Text returned no positioned text lines");
           } catch (error) {
-            textOcrError = error;
-            console.warn("OpenThai OCR Text unavailable; falling back to PDF text and Tesseract OCR.", error);
+            const detail = error instanceof Error ? error.message : "ไม่ทราบสาเหตุ";
+            throw new Error(`ไม่สามารถเชื่อมต่อบริการ OpenThai OCR Text ได้: ${detail}`);
           }
-          if (!textOcrWords.length && process.env.ROOM_SCHEDULE_OPENTHAI_TEXT_REQUIRED === "1") {
-            throw textOcrError instanceof Error
-              ? textOcrError
-              : new Error("OpenThai OCR Text is required for schedule imports but returned no text");
+          if (!response.ok) {
+            throw new Error(`บริการ OpenThai OCR Text ตอบกลับสถานะ ${response.status}`);
+          }
+          const parsed = await response.json() as { lines?: unknown[] };
+          textOcrWords = openThaiTextWords(parsed.lines);
+          if (!textOcrWords.length) {
+            throw new Error("บริการ OpenThai OCR Text ไม่พบข้อความบนหน้าตารางนี้");
           }
         }
         const textContent = await page.getTextContent();
@@ -915,33 +810,11 @@ export async function inspectRoomSchedulePdf(
           onProgress({ page: pageNumber, pageCount, status: "RUNNING_OCR" });
           if (textOcrWords.length) {
             words = textOcrWords;
-          } else {
-            if (!worker) {
-              const local = await createLocalOcrWorker();
-              worker = local.worker;
-              tessdataDirectory = local.langDirectory;
-            }
-            const recognized = await worker.recognize(canvas.toBuffer("image/png"), {}, { blocks: true });
-            words = ocrWordsToWords(recognized.data);
+            roomSource = "OCR";
           }
-          roomSource = "OCR";
         }
         onProgress({ page: pageNumber, pageCount, status: "EXTRACTING_CELLS" });
-        let extractionWords = words;
-        let courseCatalogWords: PdfWord[] | null = null;
-        if (grid && roomSource === "OCR" && worker) {
-          const roomCrop = await recognizeCropWords(worker, canvas, {
-            x: canvas.width * 0.04,
-            y: canvas.height * 0.20,
-            width: canvas.width * 0.24,
-            height: canvas.height * 0.18,
-          });
-          extractionWords = [...extractionWords, ...roomCrop];
-          const courseRows = await recognizeCourseCatalogWords(worker, canvas, grid);
-          courseCatalogWords = courseRows;
-          extractionWords = [...extractionWords, ...courseRows];
-        }
-        extractionWords = deduplicateWords(extractionWords);
+        const extractionWords = deduplicateWords(words);
         if (!grid) {
           pageWarnings.push({ page: pageNumber, message: "ตรวจไม่พบเส้นแบ่งวันหรือคาบครบ จึงไม่สร้างรายการจากหน้านี้" });
           pages.push({
@@ -965,19 +838,7 @@ export async function inspectRoomSchedulePdf(
           : { value: findRoomCode(extractionWords, grid.width, grid.height), source: roomSource };
         const header = readHeaderValue(extractionWords, grid);
         if (detectedRoom.value) header.building = detectedRoom.value[0];
-        let periods = getPeriodTimes(words, grid);
-        if (roomSource === "OCR" && worker) {
-          const timeCrop = await recognizeCropWords(worker, canvas, {
-            x: canvas.width * 0.03,
-            y: canvas.height * 0.35,
-            width: canvas.width * 0.94,
-            height: canvas.height * 0.07,
-          });
-          const croppedPeriods = getPeriodTimes(timeCrop, grid);
-          if (croppedPeriods.filter(Boolean).length >= periods.filter(Boolean).length) {
-            periods = croppedPeriods;
-          }
-        }
+        const periods = getPeriodTimes(words, grid);
         const extracted = makePageCells(
           extractionWords,
           grid,
@@ -986,7 +847,7 @@ export async function inspectRoomSchedulePdf(
           detectedRoom.value,
           detectedRoom.source,
           pageNumber,
-          courseCatalogWords ?? extractionWords,
+          extractionWords,
           textOcrWords,
         );
         if (extracted.rows.some((row) => !row.startTime || !row.endTime)) {
@@ -1037,8 +898,6 @@ export async function inspectRoomSchedulePdf(
       }
     }
   } finally {
-    if (worker) await worker.terminate();
-    if (tessdataDirectory) await rm(tessdataDirectory, { recursive: true, force: true });
     await loadingTask.destroy();
   }
 

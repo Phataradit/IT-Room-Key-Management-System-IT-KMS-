@@ -534,7 +534,7 @@ export function RoomScheduleImport({
               type="info"
               showIcon
               title="วิธีอ่านข้อมูลจาก PDF"
-              description="ไฟล์ PDF จะถูกส่งไปยัง API ของระบบเพื่อสร้างตัวอย่าง โดยระบบอ่านข้อความที่ฝังอยู่ใน PDF และส่งภาพหน้าที่ตรวจพบตารางไปยัง OpenThai OCR Text ตาม URL ที่ตั้งค่าไว้ (ค่าเริ่มต้น http://127.0.0.1:8765/text; บน Vercel URL นี้ชี้ไปยังเครื่องของ API ไม่ใช่เครื่องผู้ใช้) หาก OpenThai OCR Text ใช้ไม่ได้ ระบบจะใช้ข้อความใน PDF และ Tesseract ภาษาไทย/อังกฤษเป็นทางเลือก ข้อมูลจะยังไม่บันทึกจนกว่าจะตรวจสอบและยืนยัน"
+              description="ไฟล์ PDF จะถูกส่งไปยัง API ของระบบเพื่อสร้างตัวอย่าง โดยระบบอ่านข้อความที่ฝังอยู่ใน PDF ควบคู่กับการส่งภาพหน้าที่ตรวจพบตารางไปยังบริการ OpenThai OCR Text ตาม URL ที่ตั้งค่าไว้ (ROOM_SCHEDULE_OPENTHAI_TEXT_URL) ข้อมูลจะยังไม่บันทึกจนกว่าจะตรวจสอบและยืนยัน"
             />
             <Upload.Dragger
               accept="application/pdf,.pdf"
