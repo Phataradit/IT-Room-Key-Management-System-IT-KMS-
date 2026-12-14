@@ -8,6 +8,7 @@ import { DayOfWeek } from "@prisma/client";
 import { initialCourses } from "@/prisma/course-catalog.mjs";
 import { parseCourseCatalogRow, resolveCellCourseCode } from "./course-catalog.mjs";
 import { extractPeriodTimes } from "./period-times.mjs";
+import { extractStudyGroupFromLines, isCourseCodeLikeLine } from "./study-groups.mjs";
 
 const globalWithPdfWorker = globalThis as typeof globalThis & { pdfjsWorker?: unknown };
 globalWithPdfWorker.pdfjsWorker ??= pdfjsWorker;
@@ -164,21 +165,12 @@ const knownCourseCodes = initialCourses.map((course) => course.courseCode);
 const knownCourseCodeSet = new Set(knownCourseCodes);
 const maxCropReOcrPerPage = 12;
 
-function extractGroupCodeFromLines(lines: string[]): string | null {
-  const rawGroupCode = lines
-    .filter((line) => !/\d{5}\s*[-–—_.~:]\s*\d{4}/.test(normalizeDigits(line)))
-    .map((line) => normalizeDigits(line).replace(/\s+/g, "").match(/(?:[\u0E01-\u0E59A-Za-z]{1,8}\.?|\.?)\d{1,3}/u)?.[0] ?? null)
-    .find(Boolean) ?? null;
-  return rawGroupCode?.replace(/^\./, "") ?? null;
-}
-
-function extractTeacherNameFromLines(lines: string[], groupCode: string | null): string | null {
-  const groupLineIndex = groupCode
-    ? lines.findIndex((line) => normalizeDigits(line).replace(/\s+/g, "").includes(groupCode))
-    : -1;
-  return lines.slice(groupLineIndex + 1)
+function extractTeacherNameFromLines(lines: string[], groupLineIndex: number): string | null {
+  const startIndex = groupLineIndex >= 0 ? groupLineIndex + 1 : 0;
+  return lines
+    .slice(startIndex)
     .map((line) => line.trim())
-    .find((line) => /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
+    .find((line) => !isCourseCodeLikeLine(line) && /[\u0E00-\u0E7F]/u.test(line) && !/\p{N}/u.test(line)) ?? null;
 }
 
 function normalizeWord(word: PdfWord, width: number, height: number): NormalizedPdfWord {
@@ -605,11 +597,11 @@ function makePageCells(
       const courseCode =
         resolveCellCourseCode(sourceCellText, { pageCourseCodes, knownCourseCodes }) ??
         resolveCellCourseCode(ocrLines.join("\n"), { pageCourseCodes, knownCourseCodes });
-      const sourceGroupCode = extractGroupCodeFromLines(sourceLines);
-      const teacherLine = extractTeacherNameFromLines(sourceLines, sourceGroupCode);
-      const ocrGroupCode = extractGroupCodeFromLines(ocrLines);
-      const ocrTeacherLine = extractTeacherNameFromLines(ocrLines, ocrGroupCode);
-      const groupCode = sourceGroupCode ?? ocrGroupCode;
+      const sourceGroup = extractStudyGroupFromLines(sourceLines);
+      const teacherLine = extractTeacherNameFromLines(sourceLines, sourceGroup.lineIndex);
+      const ocrGroup = extractStudyGroupFromLines(ocrLines);
+      const ocrTeacherLine = extractTeacherNameFromLines(ocrLines, ocrGroup.lineIndex);
+      const groupCode = sourceGroup.className ?? ocrGroup.className;
       const teacherName = ocrTeacherLine ?? teacherLine;
       const catalogEntry = courseCode ? courseCatalog.find((entry) => entry.courseCode === courseCode) : null;
       rows.push({
@@ -708,7 +700,12 @@ async function recoverMissingCellCourseCodes(
   const pageCourseCodes = extracted.courseCatalog.map((entry) => entry.courseCode);
   const pageCourseSet = new Set(pageCourseCodes);
   const candidates = extracted.rows
-    .filter((row) => !row.courseCode || (!knownCourseCodeSet.has(row.courseCode) && !pageCourseSet.has(row.courseCode)))
+    .filter(
+      (row) =>
+        !row.courseCode ||
+        (!knownCourseCodeSet.has(row.courseCode) && !pageCourseSet.has(row.courseCode)) ||
+        (!row.className && row.sourceCellText.split("\n").length >= 3),
+    )
     .slice(0, maxCropReOcrPerPage);
   if (!candidates.length) return;
 
@@ -738,23 +735,27 @@ async function recoverMissingCellCourseCodes(
       const cropLines = groupWordsIntoLines(cropWords, croppedCanvas.height);
       const cropText = cropLines.join("\n").trim();
       const recoveredCode = resolveCellCourseCode(cropText, { pageCourseCodes, knownCourseCodes });
-      if (!recoveredCode) continue;
+      const needsCourseRecovery =
+        !row.courseCode || (!knownCourseCodeSet.has(row.courseCode) && !pageCourseSet.has(row.courseCode));
+      const recoveredGroup = extractStudyGroupFromLines(cropLines);
+      if ((!recoveredCode || !needsCourseRecovery) && !recoveredGroup.className && !(!row.teacherNameCandidate)) {
+        continue;
+      }
 
-      row.courseCode = recoveredCode;
-      row.sourceStructured.courseCode = recoveredCode;
-      const catalogSubject = catalogByCode.get(recoveredCode)?.subject ?? row.subject;
-      row.subject = catalogSubject;
-      row.sourceStructured.subject = catalogSubject;
+      if (recoveredCode && needsCourseRecovery) {
+        row.courseCode = recoveredCode;
+        row.sourceStructured.courseCode = recoveredCode;
+        const catalogSubject = catalogByCode.get(recoveredCode)?.subject ?? row.subject;
+        row.subject = catalogSubject;
+        row.sourceStructured.subject = catalogSubject;
+      }
 
-      if (!row.className) {
-        const recoveredGroup = extractGroupCodeFromLines(cropLines);
-        if (recoveredGroup) {
-          row.className = recoveredGroup;
-          row.sourceStructured.className = recoveredGroup;
-        }
+      if (!row.className && recoveredGroup.className) {
+        row.className = recoveredGroup.className;
+        row.sourceStructured.className = recoveredGroup.className;
       }
       if (!row.teacherNameCandidate) {
-        const recoveredTeacher = extractTeacherNameFromLines(cropLines, row.className);
+        const recoveredTeacher = extractTeacherNameFromLines(cropLines, recoveredGroup.lineIndex);
         if (recoveredTeacher) {
           row.teacherNameCandidate = recoveredTeacher;
           row.sourceStructured.teacherName = recoveredTeacher;
@@ -762,7 +763,7 @@ async function recoverMissingCellCourseCodes(
       }
 
       const cell = cellByKey.get(row.sourceCellKey);
-      if (cell && cropText.length > cell.sourceCellText.length) {
+      if (cell && (recoveredCode || recoveredGroup.className) && cropText.length > cell.sourceCellText.length) {
         cell.sourceCellText = cropText;
       }
     } catch (error) {

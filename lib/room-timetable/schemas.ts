@@ -1,7 +1,19 @@
 import { DayOfWeek, ScheduleStatus } from "@prisma/client";
 import { z } from "zod";
+import { isValidStudyGroup, normalizeStudyGroup } from "./study-groups.mjs";
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "กรุณาระบุเวลาเป็น HH:mm");
+
+const optionalStudyGroupSchema = z
+  .string()
+  .trim()
+  .max(100)
+  .refine((value) => value.length === 0 || isValidStudyGroup(value), {
+    message: "รูปแบบกลุ่มเรียนไม่ถูกต้อง (เช่น คธ.202)",
+  })
+  .transform((value) => (value.length === 0 ? value : normalizeStudyGroup(value) ?? value.trim()))
+  .nullable()
+  .optional();
 
 export const roomScheduleInputSchema = z.object({
   roomId: z.string().min(1).max(30),
@@ -12,7 +24,7 @@ export const roomScheduleInputSchema = z.object({
   courseCode: z.string().trim().max(50).nullable().optional(),
   subject: z.string().trim().max(200).nullable().optional(),
   teacherName: z.string().trim().max(200).nullable().optional(),
-  className: z.string().trim().max(100).nullable().optional(),
+  className: optionalStudyGroupSchema,
   semester: z.string().trim().max(20).nullable().optional(),
   academicYear: z.string().trim().max(20).nullable().optional(),
   effectiveFrom: z.iso.date().nullable().optional(),

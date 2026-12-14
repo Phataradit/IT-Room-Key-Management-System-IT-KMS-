@@ -36,6 +36,10 @@ import {
   getTimetableTimeHeaders,
   layoutTimetableEntries,
 } from "@/lib/room-timetable/timetable-layout.mjs";
+import {
+  isValidStudyGroup,
+  normalizeStudyGroup,
+} from "@/lib/room-timetable/study-groups.mjs";
 
 type ActorRole = "STUDENT" | "TEACHER" | "ADMIN";
 type DayName = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
@@ -290,10 +294,14 @@ export function RoomTimetableView({
     setWorking(true);
     try {
       const selectedTeacher = data?.teachers.find((teacher) => teacher.id === values.teacherId);
+      const trimmedClassName = values.className?.trim() ?? "";
       const payload = {
         ...values,
         teacherId: values.teacherId || null,
         teacherName: selectedTeacher?.name ?? values.teacherName,
+        className: trimmedClassName
+          ? normalizeStudyGroup(trimmedClassName) ?? trimmedClassName
+          : "",
         courseCode: values.courseCode || null,
         effectiveTo: values.effectiveTo || null,
         notes: values.notes || null,
@@ -712,7 +720,22 @@ export function RoomTimetableView({
             <Form.Item name="teacherName" label="ชื่อผู้สอน / ผู้รับผิดชอบ (ไม่บังคับ)">
               <Input maxLength={200} />
             </Form.Item>
-            <Form.Item name="className" label="กลุ่มเรียน / ชั้น" rules={[{ required: true }]}>
+            <Form.Item
+              name="className"
+              label="กลุ่มเรียน / ชั้น"
+              rules={[
+                { required: true },
+                {
+                  validator: (_, value: string | undefined) => {
+                    const trimmed = typeof value === "string" ? value.trim() : "";
+                    if (trimmed && !isValidStudyGroup(value ?? "")) {
+                      return Promise.reject(new Error("รูปแบบกลุ่มเรียนไม่ถูกต้อง (เช่น คธ.202)"));
+                    }
+                    return Promise.resolve();
+                  },
+                },
+              ]}
+            >
               <Input maxLength={100} />
             </Form.Item>
             <Form.Item name="semester" label="ภาคเรียน" rules={[{ required: true }]}>

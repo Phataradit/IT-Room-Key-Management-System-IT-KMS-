@@ -30,6 +30,7 @@ import {
 import { PlusOutlined, UploadOutlined } from "@ant-design/icons";
 import { requiresTeacherConfirmation } from "@/lib/room-timetable/teacher-review.mjs";
 import { getImportBlockingProblems, isImportRowStructurallyReady } from "@/lib/room-timetable/import-readiness.mjs";
+import { isValidStudyGroup, normalizeStudyGroup } from "@/lib/room-timetable/study-groups.mjs";
 
 type DayName = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
 type RoomOption = { id: string; roomCode: string; roomName: string; building: string };
@@ -341,9 +342,14 @@ export function RoomScheduleImport({
       const selectedRoom = rooms.find((room) => room.id === values.roomId);
       const teacherNameConfirmed = Boolean(values.teacherNameConfirmed);
       const editedTeacherName = values.teacherName?.trim() || null;
+      const trimmedClassName = values.className?.trim() ?? "";
+      const normalizedClassName = trimmedClassName
+        ? normalizeStudyGroup(trimmedClassName) ?? trimmedClassName
+        : null;
       setRows((current) => current.map((row) => row.id === editingRow.id ? {
         ...row,
         ...values,
+        className: normalizedClassName,
         teacherName: teacherNameConfirmed ? editedTeacherName : null,
         teacherNameCandidate: teacherNameConfirmed ? null : editedTeacherName ?? editingRow.teacherNameCandidate,
         teacherNameConfirmed,
@@ -804,7 +810,21 @@ export function RoomScheduleImport({
               <Form.Item name="teacherNameConfirmed" valuePropName="checked">
                 <Checkbox>ตรวจสอบข้อความ OCR แล้ว และยืนยันชื่อด้านบน (หรือยืนยันว่าไม่มีชื่อ)</Checkbox>
               </Form.Item>
-              <Form.Item name="className" label="กลุ่มเรียน">
+              <Form.Item
+                name="className"
+                label="กลุ่มเรียน"
+                rules={[
+                  {
+                    validator: (_, value: string | undefined) => {
+                      const trimmed = typeof value === "string" ? value.trim() : "";
+                      if (trimmed && !isValidStudyGroup(value ?? "")) {
+                        return Promise.reject(new Error("รูปแบบกลุ่มเรียนไม่ถูกต้อง (เช่น คธ.202)"));
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
                 <Input maxLength={100} />
               </Form.Item>
               <Space.Compact block>

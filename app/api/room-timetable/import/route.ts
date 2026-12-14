@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { roomScheduleInputSchema } from "@/lib/room-timetable/schemas";
 import { createRoomSchedule, RoomScheduleError } from "@/lib/room-timetable/service";
 import { prepareTeacherImportFields } from "@/lib/room-timetable/teacher-review.mjs";
+import { isValidStudyGroup } from "@/lib/room-timetable/study-groups.mjs";
 
 const importRowSchema = z.object({
   sourcePage: z.number().int().positive().max(100),
@@ -64,6 +65,9 @@ const importRowSchema = z.object({
 }).refine((row) => row.teacherNameConfirmed || row.teacherName === null, {
   path: ["teacherName"],
   message: "ชื่อครูที่ยังไม่ยืนยันต้องเก็บเป็นข้อมูลรอตรวจสอบเท่านั้น",
+}).refine((row) => !row.className || isValidStudyGroup(row.className), {
+  path: ["className"],
+  message: "รูปแบบกลุ่มเรียนไม่ถูกต้อง (เช่น คธ.202)",
 });
 
 const importSchema = z.object({
