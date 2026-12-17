@@ -13,3 +13,5 @@ export function getRoleLabel(role: UserRole) {
 export function isStudentRole(role: UserRole) {
   return role === "STUDENT";
 }
+
+export { QR_IMAGE_UPLOAD_ALLOWED_ROLES, canUploadQrImage } from "./qr-upload-policy.mjs";

@@ -1947,6 +1947,23 @@ a {
   clip-path: inset(50%);
 }
 
+.scanner-retry-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 7px;
+  background: #245ca6;
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
 .scanner-privacy {
   margin: 12px 0 0;
   color: #91a0ae;

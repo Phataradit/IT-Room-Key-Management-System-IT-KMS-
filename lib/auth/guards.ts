@@ -44,8 +44,8 @@ export async function requireUser(callbackUrl?: string, options?: RequireUserOpt
   };
 }
 
-export async function requireRole(roles: UserRole[]) {
-  const user = await requireUser();
+export async function requireRole(roles: readonly UserRole[], callbackUrl?: string) {
+  const user = await requireUser(callbackUrl);
   if (!roles.includes(user.role)) redirect("/dashboard");
   return user;
 }

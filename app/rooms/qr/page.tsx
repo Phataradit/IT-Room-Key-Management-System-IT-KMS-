@@ -22,8 +22,8 @@ export default async function RoomsQrPage({
 }: {
   searchParams: Promise<{ room?: string }>;
 }) {
-  const [user, rooms, query, initialBaseUrl] = await Promise.all([
-    requireRole(["ADMIN", "TEACHER"]),
+  const user = await requireRole(["ADMIN", "TEACHER"], "/rooms/qr");
+  const [rooms, query, initialBaseUrl] = await Promise.all([
     ensureActiveRoomsHaveQrTokens(),
     searchParams,
     resolveInitialBaseUrl(),
