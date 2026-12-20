@@ -135,20 +135,32 @@ export function RoomsBrowser({ rooms, canManageQr, isAdmin }: RoomsBrowserProps)
           gap: 12,
           padding: 16,
           borderRadius: 16,
-          border: "1px solid var(--border, #e5e7eb)",
-          background: "var(--surface, #fff)",
+          border: "1px solid var(--border-color)",
+          background: "var(--surface)",
           marginBottom: 16,
         }}
       >
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border, #d1d5db)", gridColumn: "span 1" }}>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "8px 12px",
+              borderRadius: 10,
+              border: "1px solid var(--border-input)",
+              background: "var(--surface-elevated)",
+              color: "var(--text-primary)",
+              gridColumn: "span 1",
+            }}
+          >
             <SearchOutlined style={{ opacity: 0.6 }} />
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="ค้นหารหัสห้อง ชื่อห้อง รายละเอียด..."
-              style={{ width: "100%", border: 0, outline: "none", background: "transparent", color: "inherit" }}
+              style={{ width: "100%", border: 0, outline: "none", background: "transparent", color: "var(--text-primary)" }}
               aria-label="ค้นหาห้อง"
             />
           </label>
@@ -160,7 +172,13 @@ export function RoomsBrowser({ rooms, canManageQr, isAdmin }: RoomsBrowserProps)
               setFloor("ALL");
             }}
             aria-label="กรองตามอาคาร"
-            style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border, #d1d5db)", background: "transparent", color: "inherit" }}
+            style={{
+              padding: "8px 12px",
+              borderRadius: 10,
+              border: "1px solid var(--border-input)",
+              background: "var(--surface-elevated)",
+              color: "var(--text-primary)",
+            }}
           >
             <option value="ALL">ทุกอาคาร</option>
             {buildings.map((item) => (
@@ -172,7 +190,13 @@ export function RoomsBrowser({ rooms, canManageQr, isAdmin }: RoomsBrowserProps)
             value={floor}
             onChange={(event) => setFloor(event.target.value)}
             aria-label="กรองตามชั้น"
-            style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border, #d1d5db)", background: "transparent", color: "inherit" }}
+            style={{
+              padding: "8px 12px",
+              borderRadius: 10,
+              border: "1px solid var(--border-input)",
+              background: "var(--surface-elevated)",
+              color: "var(--text-primary)",
+            }}
           >
             <option value="ALL">ทุกชั้น</option>
             {floors.map((item) => (
@@ -184,7 +208,13 @@ export function RoomsBrowser({ rooms, canManageQr, isAdmin }: RoomsBrowserProps)
             value={roomType}
             onChange={(event) => setRoomType(event.target.value as "ALL" | RoomType)}
             aria-label="กรองตามประเภทห้อง"
-            style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border, #d1d5db)", background: "transparent", color: "inherit" }}
+            style={{
+              padding: "8px 12px",
+              borderRadius: 10,
+              border: "1px solid var(--border-input)",
+              background: "var(--surface-elevated)",
+              color: "var(--text-primary)",
+            }}
           >
             <option value="ALL">ทุกประเภทห้อง</option>
             {roomTypes.map((item) => (

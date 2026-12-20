@@ -90,6 +90,18 @@ html[data-theme="dark"] {
   --card-shadow-hover: 0 10px 24px rgb(0 0 0 / 42%);
 }
 
+html[data-theme="dark"] select {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] select option,
+html[data-theme="dark"] select optgroup {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+}
+
 * {
   box-sizing: border-box;
 }
