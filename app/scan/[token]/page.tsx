@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookingStatus, DayOfWeek } from "@prisma/client";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
@@ -188,6 +189,14 @@ export default async function ScannedRoomPage({
                 : null
             }
           />
+          <div style={{ marginTop: 12, textAlign: "center" }}>
+            <Link
+              className="outline-button"
+              href={`/issues?roomId=${encodeURIComponent(room.id)}${usingBooking ? `&bookingId=${encodeURIComponent(usingBooking.id)}` : ""}`}
+            >
+              แจ้งปัญหาห้อง {room.roomCode} / อุปกรณ์ชำรุด
+            </Link>
+          </div>
         </section>
       </div>
     </DashboardShell>

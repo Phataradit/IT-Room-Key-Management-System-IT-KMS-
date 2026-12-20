@@ -29,6 +29,19 @@ export default async function RoomsQrPage({
     resolveInitialBaseUrl(),
   ]);
 
+  const serializedRooms = rooms.map((room) => ({
+    id: room.id,
+    roomCode: room.roomCode,
+    roomName: room.roomName,
+    building: room.building,
+    floor: room.floor,
+    status: room.status,
+    qrToken: room.qrToken,
+    qrVersion: room.qrVersion,
+    qrGeneratedAt: room.qrGeneratedAt ? room.qrGeneratedAt.toISOString() : null,
+    qrRevokedAt: room.qrRevokedAt ? room.qrRevokedAt.toISOString() : null,
+  }));
+
   return (
     <DashboardShell userName={user.name ?? "ผู้ใช้งาน"} roleLabel={getRoleLabel(user.role)} userRole={user.role} active="rooms">
       <div className="dashboard-content qr-page-content">
@@ -46,7 +59,7 @@ export default async function RoomsQrPage({
         </div>
 
         <RoomQrSheet
-          rooms={rooms}
+          rooms={serializedRooms}
           initialBaseUrl={initialBaseUrl}
           initialRoomFilter={query.room ?? ""}
         />

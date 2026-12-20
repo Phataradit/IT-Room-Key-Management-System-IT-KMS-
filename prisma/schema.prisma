@@ -100,6 +100,20 @@ enum NotificationPriority {
   CRITICAL
 }
 
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum IssueSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
 model User {
   id               String               @id @default(cuid())
   username         String               @unique
@@ -135,6 +149,9 @@ model User {
   scheduleImports     RoomScheduleImport[]
   authSessions        AuthSession[]
   passwordResetTokens PasswordResetToken[]
+  pushSubscriptions   PushSubscription[]
+  reportedIssues      RoomIssue[]          @relation("IssueReporter")
+  assignedIssues      RoomIssue[]          @relation("IssueAssignee")
 
   @@index([role, status])
   @@index([lastName, firstName])
@@ -198,6 +215,7 @@ model Room {
   borrows       BorrowTransaction[]
   bookings      RoomBooking[]
   teachers      RoomTeacher[]
+  issues        RoomIssue[]
 
   @@index([status, roomType])
   @@index([building, floor])
@@ -383,6 +401,7 @@ model RoomBooking {
   approvedBy      User?         @relation("BookingApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   rejectedBy      User?         @relation("BookingRejecter", fields: [rejectedById], references: [id], onDelete: SetNull)
   returnedBy      User?         @relation("BookingReturnConfirmer", fields: [returnedById], references: [id], onDelete: SetNull)
+  issues          RoomIssue[]
 
   @@index([userId, startsAt])
   @@index([roomId, status, startsAt, endsAt])
@@ -430,4 +449,44 @@ model AuditLog {
   @@index([userId, createdAt])
   @@index([entity, entityId, createdAt])
   @@index([action, createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model RoomIssue {
+  id             String        @id @default(cuid())
+  issueNo        String        @unique
+  roomId         String
+  bookingId      String?
+  reportedById   String
+  assignedToId   String?
+  title          String
+  description    String
+  category       String        @default("GENERAL")
+  severity       IssueSeverity @default(MEDIUM)
+  status         IssueStatus   @default(OPEN)
+  resolutionNote String?
+  resolvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  room           Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  booking        RoomBooking?  @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  reportedBy     User          @relation("IssueReporter", fields: [reportedById], references: [id], onDelete: Restrict)
+  assignedTo     User?         @relation("IssueAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, status])
+  @@index([status, severity, createdAt])
+  @@index([reportedById, createdAt])
 }

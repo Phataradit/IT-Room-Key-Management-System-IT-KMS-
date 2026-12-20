@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 
 export async function ensureActiveRoomsHaveQrTokens() {
   const missing = await prisma.room.findMany({
-    where: { deletedAt: null, OR: [{ qrToken: null }, { qrRevokedAt: { not: null } }] },
+    where: { deletedAt: null, qrToken: null },
     select: { id: true },
   });
 
@@ -36,7 +36,9 @@ export async function ensureActiveRoomsHaveQrTokens() {
       roomType: true,
       status: true,
       qrToken: true,
+      qrVersion: true,
       qrGeneratedAt: true,
+      qrRevokedAt: true,
     },
   });
 }

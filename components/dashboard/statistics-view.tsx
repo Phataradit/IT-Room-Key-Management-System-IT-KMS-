@@ -241,9 +241,18 @@ export function StatisticsView({ userName, userRole, roleLabel }: {
               <p className="welcome-subtitle">ภาพรวมและการวิเคราะห์ข้อมูลการใช้งานระบบ IT-KMS</p>
               <p className="welcome-subtitle">นิยามใช้งานสำเร็จ = คืนห้องแล้วเท่านั้น รายการยกเลิกและปฏิเสธไม่นับเป็นการใช้สำเร็จ</p>
             </div>
-            <button type="button" className="admin-report-button" onClick={() => void printReport()} disabled={!data || loading || authorizingPrint}>
-              {authorizingPrint ? "กำลังตรวจสอบสิทธิ์..." : "พิมพ์ / บันทึก PDF"}
-            </button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <a
+                className="outline-button"
+                href={`/api/reports/export?type=statistics&period=${encodeURIComponent(period)}&date=${encodeURIComponent(date)}&month=${encodeURIComponent(month)}&year=${encodeURIComponent(year)}${term ? `&term=${encodeURIComponent(term)}` : ""}`}
+                download
+              >
+                ส่งออก CSV (Excel)
+              </a>
+              <button type="button" className="admin-report-button" onClick={() => void printReport()} disabled={!data || loading || authorizingPrint}>
+                {authorizingPrint ? "กำลังตรวจสอบสิทธิ์..." : "พิมพ์ / บันทึก PDF"}
+              </button>
+            </div>
           </div>
 
           <section className="admin-dashboard-controls" aria-label="ตัวกรองรายงาน">

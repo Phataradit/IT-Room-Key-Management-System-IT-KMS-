@@ -259,6 +259,13 @@ export function AuditLogViewer() {
             ตรวจสอบการเข้าสู่ระบบสำเร็จ ล้มเหลว การออกจากระบบ และเหตุการณ์เกี่ยวกับรหัสผ่าน
           </p>
         </div>
+        <a
+          className="outline-button"
+          href={`/api/reports/export?type=audit${applied.from ? `&from=${encodeURIComponent(applied.from)}` : ""}${applied.to ? `&to=${encodeURIComponent(applied.to)}` : ""}`}
+          download
+        >
+          ส่งออก CSV (Excel)
+        </a>
       </div>
 
       <Card style={{ marginBottom: 16 }}>

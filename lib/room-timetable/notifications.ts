@@ -8,6 +8,7 @@ import {
   type Prisma,
 } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { dispatchExternalNotification } from "@/lib/notifications/dispatcher";
 import { addDays, bangkokDateStamp, bangkokDateTime, dayOfWeekForDate } from "@/lib/room-timetable/time.mjs";
 import { getExpiryStages, notificationDedupeBase } from "@/lib/room-timetable/notification-policy.mjs";
 
@@ -272,6 +273,22 @@ export async function runRoomUsageNotificationJob(now = new Date()) {
   const result = rows.length
     ? await prisma.notification.createMany({ data: rows, skipDuplicates: true })
     : { count: 0 };
+
+  if (result.count > 0) {
+    const first = rows[0];
+    const hasCritical = rows.some((row) => row.priority === NotificationPriority.CRITICAL);
+    const hasWarning = rows.some((row) => row.priority === NotificationPriority.WARNING);
+    void dispatchExternalNotification({
+      title: result.count === 1 ? first.title : `แจ้งเตือนการใช้ห้อง ${result.count} รายการ`,
+      message: result.count === 1
+        ? first.message
+        : `มีรายการใกล้หมดเวลา/สิ้นสุด/เกินเวลาใหม่ ${result.count} รายการในระบบ IT-KMS`,
+      priority: hasCritical ? "CRITICAL" : hasWarning ? "WARNING" : "NORMAL",
+      actionUrl: first.actionUrl ?? "/notifications",
+      userIds: uniqueUserIds(rows.map((row) => row.userId)),
+    });
+  }
+
   await prisma.auditLog.create({
     data: {
       action: "ROOM_USAGE_NOTIFICATION_JOB",

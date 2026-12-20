@@ -19,6 +19,9 @@ export type RoomQrItem = {
   floor: string;
   status: string;
   qrToken: string | null;
+  qrVersion?: number;
+  qrGeneratedAt?: string | null;
+  qrRevokedAt?: string | null;
 };
 
 type RoomQrSheetProps = {
@@ -48,6 +51,7 @@ export function RoomQrSheet({
   initialBaseUrl,
   initialRoomFilter = "",
 }: RoomQrSheetProps) {
+  const [roomItems, setRoomItems] = useState<RoomQrItem[]>(rooms);
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
   const [search, setSearch] = useState(initialRoomFilter);
   const [buildingFilter, setBuildingFilter] = useState("ALL");
@@ -55,13 +59,54 @@ export function RoomQrSheet({
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const buildings = useMemo(() => {
-    const unique = Array.from(new Set(rooms.map((room) => room.building).filter(Boolean)));
+    const unique = Array.from(new Set(roomItems.map((room) => room.building).filter(Boolean)));
     return unique.sort((a, b) => a.localeCompare(b, "th"));
-  }, [rooms]);
+  }, [roomItems]);
+
+  async function handleQrAction(room: RoomQrItem, action: "regenerate" | "revoke") {
+    const confirmText =
+      action === "regenerate"
+        ? `ยืนยันออก QR Code ใหม่สำหรับห้อง ${room.roomCode}? QR เดิมที่พิมพ์ไว้จะใช้งานไม่ได้ทันที`
+        : `ยืนยันเพิกถอน QR Code ของห้อง ${room.roomCode}? ผู้ใช้จะไม่สามารถสแกนป้ายเดิมได้จนกว่าจะออก QR ใหม่`;
+    if (!window.confirm(confirmText)) return;
+
+    const actionKey = `${action}-${room.id}`;
+    setBusyKey(actionKey);
+    try {
+      const response = await fetch(`/api/admin/rooms/${room.id}/qr`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const json = await response.json();
+      if (!response.ok || !json.success) {
+        setStatusMessage(json.message ?? "ดำเนินการไม่สำเร็จ");
+        return;
+      }
+      setRoomItems((prev) =>
+        prev.map((item) =>
+          item.id === room.id
+            ? {
+                ...item,
+                qrToken: json.data.qrToken,
+                qrVersion: json.data.qrVersion,
+                qrGeneratedAt: json.data.qrGeneratedAt,
+                qrRevokedAt: json.data.qrRevokedAt,
+              }
+            : item,
+        ),
+      );
+      setStatusMessage(json.message ?? "อัปเดต QR Code เรียบร้อยแล้ว");
+    } catch {
+      setStatusMessage("เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์");
+    } finally {
+      setBusyKey(null);
+    }
+  }
 
   const filteredRooms = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return rooms.filter((room) => {
+    return roomItems.filter((room) => {
       if (buildingFilter !== "ALL" && room.building !== buildingFilter) return false;
       if (!needle) return true;
       return (
@@ -70,7 +115,7 @@ export function RoomQrSheet({
         || room.building.toLowerCase().includes(needle)
       );
     });
-  }, [rooms, search, buildingFilter]);
+  }, [roomItems, search, buildingFilter]);
 
   const normalizedBase = normalizeBaseUrl(baseUrl);
   const isLocalhost = normalizedBase.includes("localhost") || normalizedBase.includes("127.0.0.1");
@@ -335,6 +380,34 @@ export function RoomQrSheet({
                   >
                     {busyKey === `png-${room.id}` ? "กำลังสร้าง..." : "PNG"}
                   </button>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6, marginTop: 8, fontSize: 12 }}>
+                  <span>
+                    เวอร์ชัน v{room.qrVersion ?? 1}
+                    {room.qrGeneratedAt ? ` · ${new Intl.DateTimeFormat("th-TH", { dateStyle: "short", timeZone: "Asia/Bangkok" }).format(new Date(room.qrGeneratedAt))}` : ""}
+                    {room.qrRevokedAt ? <strong style={{ color: "#dc2626", marginLeft: 6 }}>• เพิกถอนแล้ว</strong> : null}
+                  </span>
+                  <span style={{ display: "flex", gap: 6 }}>
+                    <button
+                      type="button"
+                      className="outline-button qr-mini-button"
+                      disabled={busyKey === `regenerate-${room.id}`}
+                      onClick={() => void handleQrAction(room, "regenerate")}
+                    >
+                      {busyKey === `regenerate-${room.id}` ? "กำลังออกใหม่..." : "ออก QR ใหม่"}
+                    </button>
+                    {!room.qrRevokedAt && (
+                      <button
+                        type="button"
+                        className="outline-button qr-mini-button"
+                        style={{ color: "#dc2626", borderColor: "#fca5a5" }}
+                        disabled={busyKey === `revoke-${room.id}`}
+                        onClick={() => void handleQrAction(room, "revoke")}
+                      >
+                        {busyKey === `revoke-${room.id}` ? "กำลังเพิกถอน..." : "เพิกถอน"}
+                      </button>
+                    )}
+                  </span>
                 </div>
                 <div className="qr-card-links">
                   <button

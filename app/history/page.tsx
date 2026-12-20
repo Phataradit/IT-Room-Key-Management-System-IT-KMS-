@@ -73,6 +73,11 @@ export default async function HistoryPage() {
                 : "แสดงเฉพาะรายการที่คุณเป็นผู้ยืม"}
             </p>
           </div>
+          {staffView && (
+            <a className="outline-button" href="/api/reports/export?type=bookings" download>
+              ส่งออก CSV (Excel)
+            </a>
+          )}
         </div>
 
         <section className="room-list history-list" aria-label="รายการประวัติการยืมและคืน">

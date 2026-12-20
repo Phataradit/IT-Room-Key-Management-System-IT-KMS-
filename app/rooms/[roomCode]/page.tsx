@@ -18,6 +18,13 @@ export default async function RoomDetailPage({
     where: { roomCode, deletedAt: null },
     include: {
       keys: { orderBy: { keyCode: "asc" } },
+      teachers: {
+        include: {
+          teacher: {
+            select: { id: true, firstName: true, lastName: true, employeeId: true },
+          },
+        },
+      },
       borrows: {
         where: {
           status: { in: [BorrowStatus.PENDING, BorrowStatus.BORROWED, BorrowStatus.OVERDUE] },
@@ -69,13 +76,16 @@ export default async function RoomDetailPage({
           </div>
           <span className={`status-pill status-${status}`}><span />{statusLabel}</span>
         </div>
-        {(user.role === "ADMIN" || user.role === "TEACHER") && (
-          <div className="room-qr-shortcut">
+        <div className="room-qr-shortcut" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {(user.role === "ADMIN" || user.role === "TEACHER") && (
             <Link className="outline-button" href={`/rooms/qr?room=${encodeURIComponent(room.roomCode)}`}>
               ดู / พิมพ์ QR Code ห้อง {room.roomCode} (Vector)
             </Link>
-          </div>
-        )}
+          )}
+          <Link className="outline-button" href={`/issues?roomId=${encodeURIComponent(room.id)}`}>
+            แจ้งปัญหา / แจ้งซ่อมห้อง {room.roomCode}
+          </Link>
+        </div>
         <section className="room-detail-grid">
           <article className="detail-card">
             <h2>ข้อมูลห้อง</h2>
@@ -85,6 +95,14 @@ export default async function RoomDetailPage({
               <div><dt>ประเภทห้อง</dt><dd>{room.roomType.replaceAll("_", " ")}</dd></div>
               <div><dt>ความจุ</dt><dd>{room.capacity ? `${room.capacity} คน` : "ไม่ระบุ"}</dd></div>
               <div><dt>จำนวนกุญแจ</dt><dd>{room.keys.length} ดอก</dd></div>
+              <div>
+                <dt>ครูผู้รับผิดชอบ</dt>
+                <dd>
+                  {room.teachers.length > 0
+                    ? room.teachers.map((item) => `${item.teacher.firstName} ${item.teacher.lastName}`).join(", ")
+                    : "ยังไม่ระบุ"}
+                </dd>
+              </div>
             </dl>
             {room.description && <p className="detail-description">{room.description}</p>}
           </article>
@@ -112,6 +130,26 @@ export default async function RoomDetailPage({
               </Link>
             )}
           </article>
+        </section>
+        <section className="section-block">
+          <div className="section-heading"><div><h2>รายการกุญแจห้องนี้</h2><p>สถานะและสภาพกุญแจรายดอก</p></div></div>
+          <div className="room-list">
+            {room.keys.map((key) => {
+              const condLabel = key.condition === "GOOD" ? "สภาพดี" : key.condition === "FAIR" ? "พอใช้" : "ชำรุด";
+              const keyLabel = key.status === "AVAILABLE" ? "พร้อมใช้" : key.status === "BORROWED" ? "ถูกยืม" : key.status === "LOST" ? "สูญหาย" : key.status === "DAMAGED" ? "ชำรุด" : "ปิดใช้งาน";
+              const keyClass = key.status === "AVAILABLE" ? "status-available" : key.status === "BORROWED" ? "status-borrowed" : key.status === "DISABLED" ? "status-empty" : "status-maintenance";
+              return (
+                <div className="room-row" key={key.id}>
+                  <div className="room-info">
+                    <strong>{key.keyCode} · {key.keyName}</strong>
+                    <span>{condLabel}</span>
+                  </div>
+                  <span className={`status-pill ${keyClass}`}><span />{keyLabel}</span>
+                </div>
+              );
+            })}
+            {room.keys.length === 0 && <p className="empty-state">ยังไม่มีข้อมูลกุญแจของห้องนี้</p>}
+          </div>
         </section>
         <section className="section-block">
           <div className="section-heading"><div><h2>ตารางประจำห้อง</h2><p>กำหนดการใช้ห้อง</p></div></div>

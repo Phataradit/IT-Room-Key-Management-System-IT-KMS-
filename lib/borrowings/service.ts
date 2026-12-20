@@ -9,6 +9,8 @@ import {
   type User,
 } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { dispatchExternalNotification } from "@/lib/notifications/dispatcher";
+import { getBookingPolicySettings } from "@/lib/settings/system-settings";
 import { isStudentRole } from "@/lib/auth/roles";
 import { blockingStatuses } from "@/lib/borrowings/schemas";
 
@@ -93,6 +95,32 @@ async function validateRoomAndAvailability(
 
   const startsAt = toDate(input.startsAt);
   const endsAt = toDate(input.endsAt);
+
+  const policy = await getBookingPolicySettings(tx);
+  const durationMinutes = (endsAt.getTime() - startsAt.getTime()) / 60000;
+  if (durationMinutes > policy.bookingMaxDurationMinutes) {
+    throw new BorrowingError(
+      `ระยะเวลาจองเกินกำหนดสูงสุด (${policy.bookingMaxDurationMinutes} นาที)`,
+      "BOOKING_DURATION_EXCEEDED",
+      422,
+    );
+  }
+  const timeFmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Bangkok",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const startHm = timeFmt.format(startsAt);
+  const endHm = timeFmt.format(endsAt);
+  if (startHm < policy.bookingOpenTime || endHm > policy.bookingCloseTime) {
+    throw new BorrowingError(
+      `จองห้องได้เฉพาะช่วงเวลา ${policy.bookingOpenTime}–${policy.bookingCloseTime} น.`,
+      "BOOKING_OUTSIDE_HOURS",
+      422,
+    );
+  }
+
   const overlapping = await tx.roomBooking.findFirst({
     where: {
       roomId: room.id,
@@ -194,7 +222,7 @@ async function notify(
 }
 
 export async function createBorrowing(actor: Actor, input: BorrowingInput, request: AuditRequest) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     await lockRoom(tx, input.roomId);
     const room = await validateRoomAndAvailability(tx, input);
     const bookingNo = `RM-${bangkokDateStamp(new Date())}-${randomBytes(8).toString("hex").toUpperCase()}`;
@@ -226,8 +254,18 @@ export async function createBorrowing(actor: Actor, input: BorrowingInput, reque
       endsAt: input.endsAt,
       status: BookingStatus.PENDING,
     }, request);
-    return booking;
+    return { booking, roomCode: room.roomCode };
   });
+
+  void dispatchExternalNotification({
+    title: `คำขอใช้ห้องใหม่ (${result.roomCode})`,
+    message: `คำขอ ${result.booking.bookingNo} โดย ${actor.firstName} ${actor.lastName} · ${input.purpose}`,
+    priority: "NORMAL",
+    actionUrl: `/borrowings?search=${encodeURIComponent(result.booking.bookingNo)}`,
+    userIds: [actor.id],
+  });
+
+  return result.booking;
 }
 
 export async function updateBorrowing(
@@ -288,7 +326,7 @@ export async function changeBorrowingStatus(
   request: AuditRequest,
   detail?: { reason?: string; returnNote?: string },
 ) {
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     await lockBooking(tx, bookingId);
     const current = await tx.roomBooking.findUnique({
       where: { id: bookingId },
@@ -407,6 +445,20 @@ export async function changeBorrowingStatus(
 
     throw new BorrowingError("ไม่รองรับการดำเนินการนี้", "INVALID_ACTION", 400);
   });
+
+  if (action === "approve" || action === "reject") {
+    void dispatchExternalNotification({
+      title: action === "approve" ? "คำขอใช้ห้องได้รับอนุมัติ" : "คำขอใช้ห้องถูกปฏิเสธ",
+      message: action === "approve"
+        ? `รายการ ${updated.bookingNo} ได้รับอนุมัติโดย ${actor.firstName} ${actor.lastName}`
+        : `รายการ ${updated.bookingNo} ถูกปฏิเสธ${detail?.reason ? `: ${detail.reason}` : ""}`,
+      priority: action === "approve" ? "NORMAL" : "WARNING",
+      actionUrl: `/borrowings?search=${encodeURIComponent(updated.bookingNo)}`,
+      userIds: [updated.userId],
+    });
+  }
+
+  return updated;
 }
 
 async function findActiveRoomByQrToken(tx: Prisma.TransactionClient, qrToken: string) {

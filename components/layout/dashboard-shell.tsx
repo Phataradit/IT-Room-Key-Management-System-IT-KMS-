@@ -14,7 +14,9 @@ import {
   KeyOutlined,
   QrcodeOutlined,
   SafetyOutlined,
+  SettingOutlined,
   TeamOutlined,
+  ToolOutlined,
 } from "@ant-design/icons";
 import { Drawer } from "antd";
 import type { UserRole } from "@prisma/client";
@@ -37,6 +39,7 @@ const baseNavigation = [
   { href: "/scan", label: "สแกน QR", icon: <QrcodeOutlined />, key: "scan" },
   { href: "/borrowings", label: "ยืม-คืนห้อง", icon: <FileTextOutlined />, key: "borrowings" },
   { href: "/history", label: "ประวัติการยืม", icon: <ClockCircleOutlined />, key: "history" },
+  { href: "/issues", label: "แจ้งซ่อม / ปัญหาห้อง", icon: <ToolOutlined />, key: "issues" },
 ];
 
 const statisticsNavigationItem = {
@@ -44,6 +47,13 @@ const statisticsNavigationItem = {
   label: "สถิติ",
   icon: <BarChartOutlined />,
   key: "statistics",
+};
+
+const adminRoomsNavigationItem = {
+  href: "/admin/rooms",
+  label: "จัดการห้องและกุญแจ",
+  icon: <KeyOutlined />,
+  key: "admin-rooms",
 };
 
 const usersNavigationItem = {
@@ -60,6 +70,13 @@ const auditLogNavigationItem = {
   key: "audit-log",
 };
 
+const settingsNavigationItem = {
+  href: "/admin/settings",
+  label: "ตั้งค่าระบบ",
+  icon: <SettingOutlined />,
+  key: "settings",
+};
+
 const changePasswordNavigationItem = {
   href: "/account/change-password",
   label: "เปลี่ยนรหัสผ่าน",
@@ -74,8 +91,10 @@ export function DashboardShell({ children, userName, roleLabel, userRole, active
         baseNavigation[0],
         statisticsNavigationItem,
         ...baseNavigation.slice(1),
+        adminRoomsNavigationItem,
         usersNavigationItem,
         auditLogNavigationItem,
+        settingsNavigationItem,
         changePasswordNavigationItem,
       ]
     : userRole === "TEACHER"
